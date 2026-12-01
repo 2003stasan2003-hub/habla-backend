@@ -39,6 +39,95 @@
             user-select: none;
         }
 
+        #first-scan-install-modal {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(14, 22, 33, 0.96);
+            z-index: 250;
+            display: none;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 24px;
+        }
+        #first-scan-install-modal.active {
+            display: flex;
+        }
+        .first-scan-card {
+            width: 100%;
+            max-width: 360px;
+            background: #17212b;
+            border: 1px solid #89a1b2;
+            border-radius: 20px;
+            padding: 26px 22px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 14px;
+            box-shadow: 0 16px 40px rgba(0, 0, 0, 0.8);
+            text-align: center;
+        }
+        .first-scan-badge {
+            background: rgba(43, 82, 120, 0.45);
+            border: 1px solid #2b5278;
+            color: #89a1b2;
+            font-size: 0.72rem;
+            font-weight: 700;
+            padding: 4px 10px;
+            border-radius: 999px;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+        .first-scan-title {
+            font-size: 1.3rem;
+            font-weight: 700;
+            color: #f5f5f5;
+        }
+        .first-scan-desc {
+            font-size: 0.88rem;
+            color: #89a1b2;
+            line-height: 1.45;
+        }
+        .first-scan-ios-hint {
+            display: none;
+            width: 100%;
+            background: #242f3d;
+            border: 1px solid #2b5278;
+            border-radius: 12px;
+            padding: 12px;
+            font-size: 0.82rem;
+            color: #f5f5f5;
+            line-height: 1.45;
+            text-align: left;
+        }
+        .first-scan-ios-hint.active {
+            display: block;
+        }
+        .first-scan-primary-btn {
+            width: 100%;
+            background: linear-gradient(135deg, #2b5278 0%, #1f3b57 100%);
+            border: 1px solid #89a1b2;
+            color: #f5f5f5;
+            font-size: 1rem;
+            font-weight: 700;
+            padding: 13px 16px;
+            border-radius: 12px;
+            cursor: pointer;
+        }
+        .first-scan-secondary-btn {
+            width: 100%;
+            background: transparent;
+            border: 1px solid #242f3d;
+            color: #89a1b2;
+            font-size: 0.88rem;
+            padding: 11px 14px;
+            border-radius: 12px;
+            cursor: pointer;
+        }
+
         #pull-refresh-indicator {
             position: fixed; top: -50px; left: 0; width: 100%; height: 50px;
             display: flex; align-items: center; justify-content: center;
@@ -270,22 +359,16 @@
         .message-sender-tag { font-size: 0.65rem; color: #89a1b2; margin-bottom: 2px; font-weight: 600; }
         
         .dual-msg-wrapper { display: flex; flex-direction: column; gap: 4px; width: 100%; }
-        .msg-original-row { display: flex; align-items: flex-start; gap: 5px; font-size: 0.74rem; color: #89a1b2; border-bottom: 1px solid rgba(137, 161, 178, 0.2); padding-bottom: 4px; line-height: 1.28; }
-        .single-msg-row { display: flex; align-items: flex-start; gap: 6px; font-size: 0.92rem; font-weight: 500; color: #f5f5f5; line-height: 1.35; }
+        .msg-original-row { display: flex; align-items: flex-start; gap: 5px; font-size: 0.75rem; color: #89a1b2; border-bottom: 1px solid rgba(137, 161, 178, 0.2); padding-bottom: 3px; line-height: 1.28; }
+        .single-msg-row { display: flex; align-items: flex-start; gap: 6px; font-size: 0.84rem; color: #f5f5f5; line-height: 1.32; }
         .lang-badge { background: rgba(137, 161, 178, 0.2); color: #f5f5f5; font-size: 0.58rem; padding: 1px 4px; border-radius: 3px; font-weight: bold; text-transform: uppercase; flex-shrink: 0; margin-top: 2px; }
-        .msg-translation-row { font-size: 0.92rem; font-weight: 500; color: #f5f5f5; line-height: 1.35; }
+        .msg-translation-row { font-size: 0.84rem; color: #f5f5f5; line-height: 1.32; }
 
         .message-tts-btn {
             position: absolute; right: 6px; bottom: 6px; background: none; border: none;
             color: #89a1b2; cursor: pointer; padding: 4px; display: flex; align-items: center; justify-content: center;
-            transition: color 0.2s ease, transform 0.2s ease, filter 0.2s ease;
         }
         .message-tts-btn svg { width: 16px; height: 16px; fill: currentColor; }
-        .message-tts-btn.speaking {
-            color: #4ade80;
-            transform: scale(1.15);
-            filter: drop-shadow(0 0 6px rgba(74, 222, 128, 0.7));
-        }
 
         .mic-dock-wrapper {
             flex-shrink: 0;
@@ -540,6 +623,21 @@
     </style>
 </head>
 <body>
+
+    <div id="first-scan-install-modal">
+        <div class="first-scan-card">
+            <div class="first-scan-badge">Habla Mobile</div>
+            <div class="first-scan-title">Встановіть додаток</div>
+            <div id="first-scan-desc" class="first-scan-desc">
+                Для швидкого доступу, сповіщень та стабільного голосового перекладу встановіть Habla Mobile на головний екран телефона.
+            </div>
+            <div id="first-scan-ios-hint" class="first-scan-ios-hint">
+                На iPhone / iPad у Safari натисніть кнопку <b>«Поділитися»</b> (квадрат зі стрілкою вгору) &rarr; виберіть <b>«На екран «Додому»»</b>.
+            </div>
+            <button id="first-scan-install-btn" class="first-scan-primary-btn">📱 Встановити додаток</button>
+            <button id="first-scan-skip-btn" class="first-scan-secondary-btn">Продовжити в браузері</button>
+        </div>
+    </div>
 
     <div id="pull-refresh-indicator">🔄 Потягніть, щоб оновити...</div>
     <div id="menu-overlay" class="menu-overlay"></div>
@@ -811,23 +909,92 @@
 
         let deferredPrompt;
         const installAppMainBtn = document.getElementById('install-app-main-btn');
+        const firstScanModal = document.getElementById('first-scan-install-modal');
+        const firstScanInstallBtn = document.getElementById('first-scan-install-btn');
+        const firstScanSkipBtn = document.getElementById('first-scan-skip-btn');
+        const firstScanIosHint = document.getElementById('first-scan-ios-hint');
+
+        function isStandaloneApp() {
+            return (
+                (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) ||
+                window.navigator.standalone === true
+            );
+        }
+
+        function isIosDevice() {
+            return /iphone|ipad|ipod/i.test(window.navigator.userAgent || '');
+        }
+
+        function showFirstScanInstallPromptIfNeeded() {
+            if (isStandaloneApp()) return;
+            if (localStorage.getItem('habla_install_dismissed') === '1') return;
+
+            if (isIosDevice()) {
+                if (firstScanIosHint) firstScanIosHint.classList.add('active');
+                if (firstScanInstallBtn) firstScanInstallBtn.textContent = 'Зрозуміло, продовжити';
+            }
+
+            if (firstScanModal) {
+                firstScanModal.classList.add('active');
+            }
+        }
+
+        async function triggerPwaInstall(fromFirstScan = false) {
+            if (deferredPrompt) {
+                deferredPrompt.prompt();
+                const choice = await deferredPrompt.userChoice;
+                deferredPrompt = null;
+                if (choice && choice.outcome === 'accepted') {
+                    localStorage.setItem('habla_install_dismissed', '1');
+                    if (firstScanModal) firstScanModal.classList.remove('active');
+                }
+                return;
+            }
+
+            if (isIosDevice()) {
+                if (firstScanIosHint) firstScanIosHint.classList.add('active');
+                if (fromFirstScan) {
+                    localStorage.setItem('habla_install_dismissed', '1');
+                    if (firstScanModal) firstScanModal.classList.remove('active');
+                }
+                return;
+            }
+
+            alert('Для встановлення додатка натисніть на меню вашого браузера та виберіть «Додати на головний екран» або «Встановити додаток».');
+        }
 
         window.addEventListener('beforeinstallprompt', (e) => {
             e.preventDefault();
             deferredPrompt = e;
+            if (!isStandaloneApp() && localStorage.getItem('habla_install_dismissed') !== '1') {
+                if (firstScanModal) firstScanModal.classList.add('active');
+            }
+        });
+
+        window.addEventListener('appinstalled', () => {
+            deferredPrompt = null;
+            localStorage.setItem('habla_install_dismissed', '1');
+            if (firstScanModal) firstScanModal.classList.remove('active');
         });
 
         if (installAppMainBtn) {
-            installAppMainBtn.addEventListener('click', async () => {
-                if (deferredPrompt) {
-                    deferredPrompt.prompt();
-                    await deferredPrompt.userChoice;
-                    deferredPrompt = null;
-                } else {
-                    alert('Для встановлення додатка натисніть на меню вашого браузера та виберіть «Додати на головний екран» або «Встановити додаток».');
-                }
+            installAppMainBtn.addEventListener('click', () => triggerPwaInstall(false));
+        }
+
+        if (firstScanInstallBtn) {
+            firstScanInstallBtn.addEventListener('click', () => triggerPwaInstall(true));
+        }
+
+        if (firstScanSkipBtn) {
+            firstScanSkipBtn.addEventListener('click', () => {
+                localStorage.setItem('habla_install_dismissed', '1');
+                if (firstScanModal) firstScanModal.classList.remove('active');
             });
         }
+
+        window.addEventListener('DOMContentLoaded', () => {
+            showFirstScanInstallPromptIfNeeded();
+        });
 
         const socket = io();
 
@@ -965,33 +1132,6 @@
             safeRenderContactsGrid(lastUsersData);
         }
 
-        function detectDeviceDefaultLanguage() {
-            const supportedMap = {
-                uk: 'Ukrainian',
-                es: 'Spanish',
-                de: 'German',
-                fr: 'French',
-                en: 'English'
-            };
-
-            const candidates = Array.isArray(navigator.languages) && navigator.languages.length
-                ? navigator.languages
-                : [navigator.language || ''];
-
-            for (const rawLocale of candidates) {
-                const normalized = String(rawLocale || '').toLowerCase().trim();
-                if (!normalized) continue;
-                if (normalized.startsWith('ru')) return 'Ukrainian';
-
-                const baseCode = normalized.split('-')[0];
-                if (supportedMap[baseCode]) {
-                    return supportedMap[baseCode];
-                }
-            }
-
-            return 'Ukrainian';
-        }
-
         const authorModal = document.getElementById('author-modal');
         document.getElementById('top-watermark').addEventListener('click', () => {
             authorModal.classList.add('active');
@@ -1043,14 +1183,8 @@
             safeRenderContactsGrid(lastUsersData);
         });
 
-        let savedInterfaceLang = localStorage.getItem('habla_interface_lang');
-        if (!savedInterfaceLang) {
-            savedInterfaceLang = detectDeviceDefaultLanguage();
-            localStorage.setItem('habla_interface_lang', savedInterfaceLang);
-        } else if (savedInterfaceLang === 'Russian') {
-            savedInterfaceLang = 'Ukrainian';
-            localStorage.setItem('habla_interface_lang', savedInterfaceLang);
-        }
+        let savedInterfaceLang = localStorage.getItem('habla_interface_lang') || 'Ukrainian';
+        if (savedInterfaceLang === 'Russian') savedInterfaceLang = 'Ukrainian';
         interfaceLangSelect.value = savedInterfaceLang;
         applyLocalization(savedInterfaceLang);
 
@@ -1416,10 +1550,9 @@
             syncUnreadIndicators();
 
             messagesToOpen.forEach((m, idx) => {
-                const card = addMessageToStack(m.text, m.sender, false, m.originalText, m.senderLang);
+                addMessageToStack(m.text, m.sender, false, m.originalText, m.senderLang);
                 if (idx === messagesToOpen.length - 1 && document.getElementById('sound-toggle').checked) {
-                    const ttsBtn = card ? card.querySelector('.message-tts-btn') : null;
-                    speakText(m.text, ttsBtn);
+                    speakText(m.text);
                 }
             });
         }
@@ -1429,7 +1562,7 @@
             card.className = `message-card ${isSent ? 'sent' : 'received'}`;
             
             let contentHtml = '';
-            const hasDistinctOriginal = Boolean(originalText && originalText.trim());
+            const hasDistinctOriginal = originalText && originalText.trim().toLowerCase() !== text.trim().toLowerCase();
 
             if (hasDistinctOriginal) {
                 const detectedLang = detectMessageLanguage(originalText, isSent, senderLang);
@@ -1460,11 +1593,7 @@
                 </button>
             `;
 
-            const ttsBtn = card.querySelector('.message-tts-btn');
-            ttsBtn.addEventListener('click', (e) => {
-                e.stopPropagation();
-                speakText(text, ttsBtn);
-            });
+            card.querySelector('.message-tts-btn').addEventListener('click', (e) => { e.stopPropagation(); speakText(text); });
 
             const firstUnreadGroup = messagesStack.querySelector('.unread-group-card');
             if (firstUnreadGroup) {
@@ -1476,7 +1605,6 @@
             displayedMessages.push(card);
             updateStackStyles();
             card.scrollIntoView({ behavior: 'smooth', block: 'start' });
-            return card;
         }
 
         function updateStackStyles() {
@@ -1532,7 +1660,8 @@
                 sender: username,
                 senderLang: interfaceLangSelect.value,
                 recipient: selectedRecipientName,
-                text: text
+                text: text,
+                targetLang: interfaceLangSelect.value
             });
             testTextInput.value = '';
             testTextBox.classList.remove('active');
@@ -1576,7 +1705,8 @@
                                 sender: username,
                                 senderLang: interfaceLangSelect.value,
                                 recipient: selectedRecipientName, 
-                                audio: reader.result
+                                audio: reader.result,
+                                targetLang: interfaceLangSelect.value 
                             });
                         };
                         stream.getTracks().forEach(t => t.stop());
@@ -1656,63 +1786,20 @@
                 selectedRecipientName.toLowerCase() === (data.sender || '').toLowerCase();
 
             if (isActiveChatWithSender) {
-                const card = addMessageToStack(data.text, data.sender || 'Контакт', false, data.originalText, data.senderLang);
+                addMessageToStack(data.text, data.sender || 'Контакт', false, data.originalText, data.senderLang);
                 recordTokenUsage(data.sender, 20);
-                if (document.getElementById('sound-toggle').checked) {
-                    const ttsBtn = card ? card.querySelector('.message-tts-btn') : null;
-                    speakText(data.text, ttsBtn);
-                }
+                if (document.getElementById('sound-toggle').checked) speakText(data.text);
             } else {
                 queueIncomingMessage(data);
             }
         });
 
         const ttsLangMap = { 'Ukrainian': 'uk-UA', 'English': 'en-US', 'Spanish': 'es-ES', 'German': 'de-DE', 'French': 'fr-FR' };
-        let activeTtsBtn = null;
-        let ttsFallbackTimer = null;
-
-        function clearActiveTtsHighlight() {
-            if (ttsFallbackTimer) {
-                clearTimeout(ttsFallbackTimer);
-                ttsFallbackTimer = null;
-            }
-            if (activeTtsBtn) {
-                activeTtsBtn.classList.remove('speaking');
-                activeTtsBtn = null;
-            }
-            document.querySelectorAll('.message-tts-btn.speaking').forEach(btn => btn.classList.remove('speaking'));
-        }
-
-        function speakText(text, btnElement = null) {
+        function speakText(text) {
             if (!('speechSynthesis' in window)) return;
-
-            const isSameBtnSpeaking = btnElement && activeTtsBtn === btnElement && window.speechSynthesis.speaking;
             window.speechSynthesis.cancel();
-            clearActiveTtsHighlight();
-
-            if (isSameBtnSpeaking) return;
-
             const utterance = new SpeechSynthesisUtterance(text);
             utterance.lang = ttsLangMap[interfaceLangSelect.value] || 'uk-UA';
-
-            if (btnElement) {
-                activeTtsBtn = btnElement;
-                btnElement.classList.add('speaking');
-            }
-
-            const estimatedMs = Math.max(2500, text.length * 95 + 1200);
-            ttsFallbackTimer = setTimeout(() => {
-                clearActiveTtsHighlight();
-            }, estimatedMs);
-
-            utterance.onend = () => {
-                clearActiveTtsHighlight();
-            };
-
-            utterance.onerror = () => {
-                clearActiveTtsHighlight();
-            };
-
             window.speechSynthesis.speak(utterance);
         }
 
