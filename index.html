@@ -128,6 +128,91 @@
             cursor: pointer;
         }
 
+        #mic-permission-modal {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(14, 22, 33, 0.96);
+            z-index: 240;
+            display: none;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 24px;
+        }
+        #mic-permission-modal.active {
+            display: flex;
+        }
+        .mic-modal-icon-ring {
+            width: 68px;
+            height: 68px;
+            border-radius: 50%;
+            border: 2px solid #89a1b2;
+            background: rgba(43, 82, 120, 0.4);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .mic-modal-icon-ring svg {
+            width: 32px;
+            height: 32px;
+            stroke: #f5f5f5;
+            fill: none;
+        }
+        .mic-blocked-hint {
+            display: none;
+            width: 100%;
+            background: rgba(201, 74, 74, 0.15);
+            border: 1px solid #c94a4a;
+            border-radius: 12px;
+            padding: 11px 12px;
+            font-size: 0.8rem;
+            color: #f5f5f5;
+            line-height: 1.45;
+            text-align: left;
+        }
+        .mic-blocked-hint.active {
+            display: block;
+        }
+
+        .mic-status-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            font-size: 0.82rem;
+            font-weight: 600;
+            padding: 4px 10px;
+            border-radius: 999px;
+            background: #242f3d;
+            border: 1px solid #2b5278;
+            color: #89a1b2;
+        }
+        .mic-status-dot {
+            width: 9px;
+            height: 9px;
+            border-radius: 50%;
+            background: #f59e0b;
+            flex-shrink: 0;
+        }
+        .mic-status-pill.granted {
+            color: #4ade80;
+            border-color: rgba(74, 222, 128, 0.45);
+        }
+        .mic-status-pill.granted .mic-status-dot {
+            background: #4ade80;
+            box-shadow: 0 0 8px rgba(74, 222, 128, 0.7);
+        }
+        .mic-status-pill.denied {
+            color: #f87171;
+            border-color: rgba(248, 113, 113, 0.45);
+        }
+        .mic-status-pill.denied .mic-status-dot {
+            background: #ef4444;
+            box-shadow: 0 0 8px rgba(239, 68, 68, 0.7);
+        }
+
         #pull-refresh-indicator {
             position: fixed; top: -50px; left: 0; width: 100%; height: 50px;
             display: flex; align-items: center; justify-content: center;
@@ -639,6 +724,28 @@
         </div>
     </div>
 
+    <div id="mic-permission-modal">
+        <div class="first-scan-card">
+            <div class="mic-modal-icon-ring">
+                <svg viewBox="0 0 24 24" stroke-width="2">
+                    <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"></path>
+                    <path d="M19 10v1a7 7 0 0 1-14 0v-1"></path>
+                    <line x1="12" y1="19" x2="12" y2="23"></line>
+                    <line x1="8" y1="23" x2="16" y2="23"></line>
+                </svg>
+            </div>
+            <div class="first-scan-title" data-i18n="mic_modal_title">Доступ до мікрофона</div>
+            <div class="first-scan-desc" data-i18n="mic_modal_desc">
+                Для миттєвого голосового перекладу та спілкування надайте Habla Mobile доступ до мікрофона вашого смартфона.
+            </div>
+            <div id="mic-modal-blocked-hint" class="mic-blocked-hint" data-i18n="mic_blocked_hint">
+                Мікрофон заблоковано браузером. Натисніть на значок замка або налаштувань біля адресного рядка та увімкніть «Мікрофон».
+            </div>
+            <button id="mic-modal-allow-btn" class="first-scan-primary-btn" data-i18n="mic_modal_allow_btn">🎙️ Увімкнути мікрофон</button>
+            <button id="mic-modal-skip-btn" class="first-scan-secondary-btn" data-i18n="mic_modal_later_btn">Пізніше</button>
+        </div>
+    </div>
+
     <div id="pull-refresh-indicator">🔄 Потягніть, щоб оновити...</div>
     <div id="menu-overlay" class="menu-overlay"></div>
     <div id="top-watermark" class="top-mini-watermark">Stasan Habla Mobile</div>
@@ -795,6 +902,18 @@
                 </button>
             </div>
             <div class="settings-card">
+                <div style="display: flex; justify-content: space-between; align-items: center; gap: 10px;">
+                    <span style="color: #89a1b2; font-size: 0.95rem;" data-i18n="mic_access_label">Доступ до мікрофона</span>
+                    <span id="settings-mic-pill" class="mic-status-pill">
+                        <span class="mic-status-dot"></span>
+                        <span id="settings-mic-status-text">Перевірка...</span>
+                    </span>
+                </div>
+                <button id="settings-enable-mic-btn" class="sidebar-nav-btn" style="border-color: #89a1b2; color: #f5f5f5; font-weight: 600;" data-i18n="mic_enable_btn">
+                    🎙️ Увімкнути / Перевірити мікрофон
+                </button>
+            </div>
+            <div class="settings-card">
                 <button id="update-app-btn" class="sidebar-nav-btn"><span data-i18n="update_app">Оновлення програми</span></button>
             </div>
             <div class="settings-card">
@@ -947,6 +1066,7 @@
                 if (choice && choice.outcome === 'accepted') {
                     localStorage.setItem('habla_install_dismissed', '1');
                     if (firstScanModal) firstScanModal.classList.remove('active');
+                    if (typeof checkAndPromptMicOnFirstLaunch === 'function') checkAndPromptMicOnFirstLaunch();
                 }
                 return;
             }
@@ -956,6 +1076,7 @@
                 if (fromFirstScan) {
                     localStorage.setItem('habla_install_dismissed', '1');
                     if (firstScanModal) firstScanModal.classList.remove('active');
+                    if (typeof checkAndPromptMicOnFirstLaunch === 'function') checkAndPromptMicOnFirstLaunch();
                 }
                 return;
             }
@@ -975,6 +1096,7 @@
             deferredPrompt = null;
             localStorage.setItem('habla_install_dismissed', '1');
             if (firstScanModal) firstScanModal.classList.remove('active');
+            if (typeof checkAndPromptMicOnFirstLaunch === 'function') checkAndPromptMicOnFirstLaunch();
         });
 
         if (installAppMainBtn) {
@@ -989,6 +1111,7 @@
             firstScanSkipBtn.addEventListener('click', () => {
                 localStorage.setItem('habla_install_dismissed', '1');
                 if (firstScanModal) firstScanModal.classList.remove('active');
+                if (typeof checkAndPromptMicOnFirstLaunch === 'function') checkAndPromptMicOnFirstLaunch();
             });
         }
 
@@ -1039,7 +1162,17 @@
                 change_nickname: "Змінити нікнейм:",
                 icon_bg_color: "Колір фону іконки:",
                 avatar_gallery_label: "Фото аватарки (з галереї JPEG / PNG):",
-                choose_gallery_photo: "📁 Вибрати фото з галереї"
+                choose_gallery_photo: "📁 Вибрати фото з галереї",
+                mic_modal_title: "Доступ до мікрофона",
+                mic_modal_desc: "Для миттєвого голосового перекладу та спілкування надайте Habla Mobile доступ до мікрофона вашого смартфона.",
+                mic_modal_allow_btn: "🎙️ Увімкнути мікрофон",
+                mic_modal_later_btn: "Пізніше",
+                mic_blocked_hint: "Мікрофон заблоковано браузером. Натисніть на значок замка або налаштувань біля адресного рядка та увімкніть «Мікрофон».",
+                mic_access_label: "Доступ до мікрофона",
+                mic_enable_btn: "🎙️ Увімкнути / Перевірити мікрофон",
+                mic_status_granted: "Увімкнено",
+                mic_status_denied: "Заблоковано",
+                mic_status_prompt: "Потрібен дозвіл"
             },
             English: {
                 settings_title: "Settings", update_app: "Update App", interface_lang: "Interface Language",
@@ -1058,7 +1191,17 @@
                 change_nickname: "Change nickname:",
                 icon_bg_color: "Icon background color:",
                 avatar_gallery_label: "Avatar photo (from gallery JPEG / PNG):",
-                choose_gallery_photo: "📁 Choose photo from gallery"
+                choose_gallery_photo: "📁 Choose photo from gallery",
+                mic_modal_title: "Microphone Access",
+                mic_modal_desc: "For instant voice translation and communication, please allow Habla Mobile to access your smartphone's microphone.",
+                mic_modal_allow_btn: "🎙️ Enable Microphone",
+                mic_modal_later_btn: "Later",
+                mic_blocked_hint: "Microphone is blocked by the browser. Tap the lock or settings icon near the address bar and enable Microphone.",
+                mic_access_label: "Microphone Access",
+                mic_enable_btn: "🎙️ Enable / Check Microphone",
+                mic_status_granted: "Enabled",
+                mic_status_denied: "Blocked",
+                mic_status_prompt: "Permission needed"
             },
             Spanish: {
                 settings_title: "Ajustes", update_app: "Actualizar aplicación", interface_lang: "Idioma de interfaz",
@@ -1077,7 +1220,17 @@
                 change_nickname: "Cambiar apodo:",
                 icon_bg_color: "Color de fondo del icono:",
                 avatar_gallery_label: "Foto de avatar (galería JPEG / PNG):",
-                choose_gallery_photo: "📁 Elegir foto de galería"
+                choose_gallery_photo: "📁 Elegir foto de galería",
+                mic_modal_title: "Acceso al micrófono",
+                mic_modal_desc: "Para la traducción de voz instantánea, permite que Habla Mobile acceda al micrófono de tu teléfono.",
+                mic_modal_allow_btn: "🎙️ Activar micrófono",
+                mic_modal_later_btn: "Más tarde",
+                mic_blocked_hint: "El navegador bloqueó el micrófono. Toca el icono del candado junto a la barra de direcciones y activa el micrófono.",
+                mic_access_label: "Acceso al micrófono",
+                mic_enable_btn: "🎙️ Activar / Comprobar micrófono",
+                mic_status_granted: "Activado",
+                mic_status_denied: "Bloqueado",
+                mic_status_prompt: "Requiere permiso"
             },
             German: {
                 settings_title: "Einstellungen", update_app: "App aktualisieren", interface_lang: "Sprache",
@@ -1096,7 +1249,17 @@
                 change_nickname: "Spitznamen ändern:",
                 icon_bg_color: "Symbol-Hintergrundfarbe:",
                 avatar_gallery_label: "Avatar-Foto (aus Galerie JPEG / PNG):",
-                choose_gallery_photo: "📁 Foto aus Galerie wählen"
+                choose_gallery_photo: "📁 Foto aus Galerie wählen",
+                mic_modal_title: "Mikrofonzugriff",
+                mic_modal_desc: "Für sofortige Sprachübersetzung erlauben Sie Habla Mobile bitte den Zugriff auf das Mikrofon.",
+                mic_modal_allow_btn: "🎙️ Mikrofon aktivieren",
+                mic_modal_later_btn: "Später",
+                mic_blocked_hint: "Das Mikrofon ist im Browser blockiert. Tippen Sie auf das Schloss-Symbol neben der Adressleiste und aktivieren Sie das Mikrofon.",
+                mic_access_label: "Mikrofonzugriff",
+                mic_enable_btn: "🎙️ Mikrofon aktivieren / prüfen",
+                mic_status_granted: "Aktiviert",
+                mic_status_denied: "Blockiert",
+                mic_status_prompt: "Erlaubnis erforderlich"
             },
             French: {
                 settings_title: "Paramètres", update_app: "Mettre à jour", interface_lang: "Langue",
@@ -1115,9 +1278,140 @@
                 change_nickname: "Changer le pseudo :",
                 icon_bg_color: "Couleur de fond de l'icône :",
                 avatar_gallery_label: "Photo d'avatar (galerie JPEG / PNG) :",
-                choose_gallery_photo: "📁 Choisir une photo de la galerie"
+                choose_gallery_photo: "📁 Choisir une photo de la galerie",
+                mic_modal_title: "Accès au microphone",
+                mic_modal_desc: "Pour la traduction vocale instantanée, autorisez Habla Mobile à accéder au microphone de votre téléphone.",
+                mic_modal_allow_btn: "🎙️ Activer le microphone",
+                mic_modal_later_btn: "Plus tard",
+                mic_blocked_hint: "Le microphone est bloqué par le navigateur. Appuyez sur l'icône de cadenas près de la barre d'adresse et activez le microphone.",
+                mic_access_label: "Accès au microphone",
+                mic_enable_btn: "🎙️ Activer / Vérifier le microphone",
+                mic_status_granted: "Activé",
+                mic_status_denied: "Bloqué",
+                mic_status_prompt: "Autorisation requise"
             }
         };
+
+        let currentMicPermissionState = localStorage.getItem('habla_mic_granted') === '1' ? 'granted' : 'prompt';
+
+        function renderMicPermissionStatus(state) {
+            currentMicPermissionState = state;
+            const pill = document.getElementById('settings-mic-pill');
+            const statusText = document.getElementById('settings-mic-status-text');
+            const blockedHint = document.getElementById('mic-modal-blocked-hint');
+            if (!pill || !statusText) return;
+
+            const dict = translations[interfaceLangSelect ? interfaceLangSelect.value : 'Ukrainian'] || translations['Ukrainian'];
+            pill.classList.remove('granted', 'denied');
+
+            if (state === 'granted') {
+                pill.classList.add('granted');
+                statusText.textContent = dict.mic_status_granted;
+                if (blockedHint) blockedHint.classList.remove('active');
+            } else if (state === 'denied') {
+                pill.classList.add('denied');
+                statusText.textContent = dict.mic_status_denied;
+                if (blockedHint) blockedHint.classList.add('active');
+            } else {
+                statusText.textContent = dict.mic_status_prompt;
+                if (blockedHint) blockedHint.classList.remove('active');
+            }
+        }
+
+        async function refreshMicPermissionState() {
+            if (navigator.permissions && navigator.permissions.query) {
+                try {
+                    const status = await navigator.permissions.query({ name: 'microphone' });
+                    if (status.state === 'granted') {
+                        localStorage.setItem('habla_mic_granted', '1');
+                    } else if (status.state === 'denied') {
+                        localStorage.removeItem('habla_mic_granted');
+                    }
+                    renderMicPermissionStatus(status.state);
+                    status.onchange = () => {
+                        if (status.state === 'granted') localStorage.setItem('habla_mic_granted', '1');
+                        else localStorage.removeItem('habla_mic_granted');
+                        renderMicPermissionStatus(status.state);
+                    };
+                    return status.state;
+                } catch (e) {}
+            }
+            const fallbackState = localStorage.getItem('habla_mic_granted') === '1' ? 'granted' : 'prompt';
+            renderMicPermissionStatus(fallbackState);
+            return fallbackState;
+        }
+
+        async function requestMicrophonePermission(closeModalOnSuccess = true) {
+            const micModal = document.getElementById('mic-permission-modal');
+            const blockedHint = document.getElementById('mic-modal-blocked-hint');
+
+            if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+                alert('Ваш браузер не підтримує запис з мікрофона або сторінка відкрита без HTTPS.');
+                return false;
+            }
+
+            try {
+                const stream = await navigator.mediaDevices.getUserMedia({
+                    audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }
+                });
+                stream.getTracks().forEach(track => track.stop());
+                localStorage.setItem('habla_mic_granted', '1');
+                localStorage.setItem('habla_mic_prompt_dismissed', '1');
+                renderMicPermissionStatus('granted');
+                if (closeModalOnSuccess && micModal) {
+                    micModal.classList.remove('active');
+                }
+                return true;
+            } catch (err) {
+                localStorage.removeItem('habla_mic_granted');
+                const isDenied = err && (err.name === 'NotAllowedError' || err.name === 'PermissionDeniedError');
+                renderMicPermissionStatus(isDenied ? 'denied' : 'prompt');
+                if (blockedHint && isDenied) {
+                    blockedHint.classList.add('active');
+                }
+                if (!closeModalOnSuccess && isDenied) {
+                    const dict = translations[interfaceLangSelect.value] || translations['Ukrainian'];
+                    alert(dict.mic_blocked_hint);
+                }
+                return false;
+            }
+        }
+
+        async function checkAndPromptMicOnFirstLaunch() {
+            const state = await refreshMicPermissionState();
+            if (state === 'granted') return;
+            if (localStorage.getItem('habla_mic_prompt_dismissed') === '1') return;
+
+            const installModalEl = document.getElementById('first-scan-install-modal');
+            const welcomeModalEl = document.getElementById('welcome-login-modal');
+            if ((installModalEl && installModalEl.classList.contains('active')) ||
+                (welcomeModalEl && welcomeModalEl.classList.contains('active'))) {
+                return;
+            }
+
+            const micModal = document.getElementById('mic-permission-modal');
+            if (micModal) {
+                micModal.classList.add('active');
+            }
+        }
+
+        const micModalAllowBtn = document.getElementById('mic-modal-allow-btn');
+        const micModalSkipBtn = document.getElementById('mic-modal-skip-btn');
+        const settingsEnableMicBtn = document.getElementById('settings-enable-mic-btn');
+
+        if (micModalAllowBtn) {
+            micModalAllowBtn.addEventListener('click', () => requestMicrophonePermission(true));
+        }
+        if (micModalSkipBtn) {
+            micModalSkipBtn.addEventListener('click', () => {
+                localStorage.setItem('habla_mic_prompt_dismissed', '1');
+                const micModal = document.getElementById('mic-permission-modal');
+                if (micModal) micModal.classList.remove('active');
+            });
+        }
+        if (settingsEnableMicBtn) {
+            settingsEnableMicBtn.addEventListener('click', () => requestMicrophonePermission(false));
+        }
 
         function applyLocalization(lang) {
             const dict = translations[lang] || translations['Ukrainian'];
@@ -1129,6 +1423,7 @@
                 const key = el.getAttribute('data-i18n-placeholder');
                 if (dict[key]) el.placeholder = dict[key];
             });
+            renderMicPermissionStatus(currentMicPermissionState);
             safeRenderContactsGrid(lastUsersData);
         }
 
@@ -1256,7 +1551,7 @@
             safeRenderContactsGrid(lastUsersData);
         }
 
-        function completeFirstLogin() {
+        async function completeFirstLogin() {
             const enteredName = welcomeNicknameInput ? welcomeNicknameInput.value.trim() : '';
             if (!enteredName) { if (welcomeNicknameInput) welcomeNicknameInput.focus(); return; }
             username = enteredName;
@@ -1265,7 +1560,8 @@
             updateProfileDisplay();
             checkAdminAccess();
             joinWithLanguage();
-            registerPushAndBadge();
+            await registerPushAndBadge();
+            checkAndPromptMicOnFirstLaunch();
             safeRenderContactsGrid(lastUsersData);
         }
 
@@ -1274,7 +1570,9 @@
             if (welcomeNicknameInput) setTimeout(() => welcomeNicknameInput.focus(), 100);
         } else {
             checkAdminAccess();
-            registerPushAndBadge();
+            registerPushAndBadge().finally(() => {
+                checkAndPromptMicOnFirstLaunch();
+            });
         }
         welcomeSubmitBtn.addEventListener('click', completeFirstLogin);
         welcomeNicknameInput.addEventListener('keypress', (e) => { if (e.key === 'Enter') completeFirstLogin(); });
@@ -1306,6 +1604,7 @@
         document.addEventListener('visibilitychange', () => {
             if (document.visibilityState === 'visible') {
                 joinWithLanguage();
+                refreshMicPermissionState();
             }
         });
         setInterval(() => { if (socket.connected && username) joinWithLanguage(); }, 10000);
@@ -1693,6 +1992,8 @@
                     const stream = await navigator.mediaDevices.getUserMedia({ 
                         audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } 
                     });
+                    localStorage.setItem('habla_mic_granted', '1');
+                    renderMicPermissionStatus('granted');
                     mediaRecorder = new MediaRecorder(stream);
                     audioChunks = [];
                     mediaRecorder.ondataavailable = e => { if (e.data.size > 0) audioChunks.push(e.data); };
@@ -1725,7 +2026,14 @@
                         secs++;
                         recordingTimer.textContent = `${String(Math.floor(secs/60)).padStart(2,'0')}:${String(secs%60).padStart(2,'0')}`;
                     }, 1000);
-                } catch (err) { alert("Немає доступу до мікрофона."); }
+                } catch (err) {
+                    localStorage.removeItem('habla_mic_granted');
+                    renderMicPermissionStatus('denied');
+                    const micModal = document.getElementById('mic-permission-modal');
+                    const blockedHint = document.getElementById('mic-modal-blocked-hint');
+                    if (blockedHint) blockedHint.classList.add('active');
+                    if (micModal) micModal.classList.add('active');
+                }
             } else {
                 if (mediaRecorder && mediaRecorder.state !== 'inactive') mediaRecorder.stop();
                 isRecording = false;
@@ -1872,7 +2180,7 @@
         navSettings.addEventListener('click', () => {
             const isOpen = settingsScreen.classList.contains('active');
             closeAllScreens();
-            if (isOpen) setActiveNav(navHome); else { setActiveNav(navSettings); settingsScreen.classList.add('active'); }
+            if (isOpen) setActiveNav(navHome); else { refreshMicPermissionState(); setActiveNav(navSettings); settingsScreen.classList.add('active'); }
         });
         document.getElementById('close-settings-screen').addEventListener('click', () => { closeAllScreens(); setActiveNav(navHome); });
 
@@ -2023,6 +2331,7 @@
         socket.on('update-users', (payload) => { lastUsersData = payload; safeRenderContactsGrid(payload); });
         function escapeHtml(text) { const map = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' }; return text.replace(/[&<>"']/g, m => map[m]); }
 
+        refreshMicPermissionState();
         updateProfileDisplay();
         checkAdminAccess();
         syncUnreadIndicators();
