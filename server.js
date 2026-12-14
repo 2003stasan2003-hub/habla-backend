@@ -13,26 +13,22 @@ const app = express();
 const server = http.createServer(app);
 const io = new Server(server, { maxHttpBufferSize: 1e8 });
 
+const APP_VERSION = '3.6.0';
+
 app.use(express.json({ limit: '50mb' }));
 app.use(express.urlencoded({ limit: '50mb', extended: true }));
 app.use(express.static(path.join(__dirname)));
 
 const PUSH_STATE_FILE = path.join(__dirname, 'push-state.json');
 const OFFLINE_MSGS_FILE = path.join(__dirname, 'offline-messages.json');
-const GROUPS_FILE = path.join(__dirname, 'groups-state.json');
 const USER_LANGS_FILE = path.join(__dirname, 'user-languages.json');
+const GROUPS_FILE = path.join(__dirname, 'groups-state.json');
+const USERS_REGISTRY_FILE = path.join(__dirname, 'users-registry.json');
 
-let pushState = {
-  vapidKeys: null,
-  subscriptions: {}
-};
-
+let pushState = { vapidKeys: null, subscriptions: {} };
 if (fs.existsSync(PUSH_STATE_FILE)) {
-  try {
-    pushState = JSON.parse(fs.readFileSync(PUSH_STATE_FILE, 'utf8'));
-  } catch (e) {}
+  try { pushState = JSON.parse(fs.readFileSync(PUSH_STATE_FILE, 'utf8')); } catch (e) {}
 }
-
 if (!pushState.vapidKeys) {
   if (process.env.VAPID_PUBLIC_KEY && process.env.VAPID_PRIVATE_KEY) {
     pushState.vapidKeys = {
@@ -53,98 +49,106 @@ webpush.setVapidDetails(
 
 let offlineMessages = {};
 if (fs.existsSync(OFFLINE_MSGS_FILE)) {
-  try {
-    offlineMessages = JSON.parse(fs.readFileSync(OFFLINE_MSGS_FILE, 'utf8'));
-  } catch (e) {}
-}
-
-let groupsState = {};
-if (fs.existsSync(GROUPS_FILE)) {
-  try {
-    groupsState = JSON.parse(fs.readFileSync(GROUPS_FILE, 'utf8'));
-  } catch (e) {}
+  try { offlineMessages = JSON.parse(fs.readFileSync(OFFLINE_MSGS_FILE, 'utf8')); } catch (e) {}
 }
 
 let userLanguages = {};
 if (fs.existsSync(USER_LANGS_FILE)) {
-  try {
-    userLanguages = JSON.parse(fs.readFileSync(USER_LANGS_FILE, 'utf8'));
-  } catch (e) {}
+  try { userLanguages = JSON.parse(fs.readFileSync(USER_LANGS_FILE, 'utf8')); } catch (e) {}
+}
+
+let groupsState = {};
+if (fs.existsSync(GROUPS_FILE)) {
+  try { groupsState = JSON.parse(fs.readFileSync(GROUPS_FILE, 'utf8')); } catch (e) {}
+}
+
+let usersRegistry = {};
+if (fs.existsSync(USERS_REGISTRY_FILE)) {
+  try { usersRegistry = JSON.parse(fs.readFileSync(USERS_REGISTRY_FILE, 'utf8')); } catch (e) {}
 }
 
 function saveOfflineMessages() {
-  try {
-    fs.writeFileSync(OFFLINE_MSGS_FILE, JSON.stringify(offlineMessages, null, 2));
-  } catch (e) {}
+  try { fs.writeFileSync(OFFLINE_MSGS_FILE, JSON.stringify(offlineMessages, null, 2)); } catch (e) {}
 }
-
 function savePushState() {
-  try {
-    fs.writeFileSync(PUSH_STATE_FILE, JSON.stringify(pushState, null, 2));
-  } catch (e) {}
+  try { fs.writeFileSync(PUSH_STATE_FILE, JSON.stringify(pushState, null, 2)); } catch (e) {}
 }
-
-function saveGroupsState() {
-  try {
-    fs.writeFileSync(GROUPS_FILE, JSON.stringify(groupsState, null, 2));
-  } catch (e) {}
-}
-
 function saveUserLanguages() {
-  try {
-    fs.writeFileSync(USER_LANGS_FILE, JSON.stringify(userLanguages, null, 2));
-  } catch (e) {}
+  try { fs.writeFileSync(USER_LANGS_FILE, JSON.stringify(userLanguages, null, 2)); } catch (e) {}
+}
+function saveGroupsState() {
+  try { fs.writeFileSync(GROUPS_FILE, JSON.stringify(groupsState, null, 2)); } catch (e) {}
+}
+function saveUsersRegistry() {
+  try { fs.writeFileSync(USERS_REGISTRY_FILE, JSON.stringify(usersRegistry, null, 2)); } catch (e) {}
 }
 
-function setLangSafe(uname, lang) {
-  if (!uname || !lang || lang === 'Russian') return;
-  const key = uname.toLowerCase().trim();
-  if (!key) return;
-  if (userLanguages[key] !== lang) {
-    userLanguages[key] = lang;
-    saveUserLanguages();
+const HOMOGLYPH_MAP = {
+  'а': 'a', 'е': 'e', 'і': 'i', 'о': 'o', 'р': 'p', 'с': 'c', 'у': 'y', 'х': 'x',
+  'к': 'k', 'м': 'm', 'н': 'h', 'т': 't', 'в': 'b', 'ѕ': 's', 'ј': 'j', 'ԁ': 'd',
+  '0': 'o', '1': 'i', '3': 'e', '4': 'a', '5': 's', '7': 't'
+};
+
+function normalizeCanonicalNick(rawName) {
+  const lower = String(rawName || '').toLowerCase().trim().replace(/\s+/g, '');
+  let out = '';
+  for (const ch of lower) {
+    out += HOMOGLYPH_MAP[ch] || ch;
   }
+  return out;
+}
+
+const THIRTY_DAYS_MS = 30 * 24 * 60 * 60 * 1000;
+function pruneInactiveProfiles() {
+  const now = Date.now();
+  let changed = false;
+  for (const [key, rec] of Object.entries(usersRegistry)) {
+    if (rec && rec.lastActive && (now - rec.lastActive > THIRTY_DAYS_MS)) {
+      delete usersRegistry[key];
+      changed = true;
+    }
+  }
+  if (changed) saveUsersRegistry();
+}
+setInterval(pruneInactiveProfiles, 6 * 60 * 60 * 1000);
+
+function setUserLanguageSafe(username, lang) {
+  if (!username || !lang || lang === 'Russian') return;
+  const cleanKey = username.toLowerCase().trim();
+  const canonKey = normalizeCanonicalNick(username);
+  if (cleanKey) userLanguages[cleanKey] = lang;
+  if (canonKey) userLanguages[canonKey] = lang;
+  if (usersRegistry[canonKey]) {
+    usersRegistry[canonKey].lang = lang;
+    usersRegistry[canonKey].lastActive = Date.now();
+    saveUsersRegistry();
+  }
+  saveUserLanguages();
 }
 
 app.get('/api/vapid-public-key', (req, res) => {
-  res.json({ publicKey: pushState.vapidKeys.publicKey });
+  res.json({ publicKey: pushState.vapidKeys.publicKey, version: APP_VERSION });
+});
+
+app.get('/api/version', (req, res) => {
+  res.json({ version: APP_VERSION });
 });
 
 const GROQ_API_KEY = process.env.GROQ_API_KEY || '';
-
 const FALLBACK_MODELS = [
   'llama-3.3-70b-versatile',
   'llama-3.1-70b-versatile',
-  'llama-3.1-8b-instant',
-  'gemma2-9b-it'
+  'llama-3.1-8b-instant'
 ];
 
 async function polishAndTranslate(rawText, targetLang, nativeLang = 'Ukrainian') {
-  if (!GROQ_API_KEY || !rawText) {
-    return { polishedOriginal: rawText, translatedText: rawText };
-  }
+  if (!rawText) return { polishedOriginal: '', translatedText: '' };
+  if (!GROQ_API_KEY) return { polishedOriginal: rawText, translatedText: rawText };
 
   const safeNativeLang = (nativeLang === 'Russian') ? 'Ukrainian' : (nativeLang || 'Ukrainian');
-  const safeTargetLang = (targetLang === 'Russian') ? 'Ukrainian' : (targetLang || 'Ukrainian');
+  const safeTargetLang = (targetLang === 'Russian') ? 'Ukrainian' : (targetLang || 'English');
 
-  let modelsToTry = [...FALLBACK_MODELS];
-
-  try {
-    const modelsRes = await fetch('https://api.groq.com/openai/v1/models', {
-      headers: { 'Authorization': `Bearer ${GROQ_API_KEY}` }
-    });
-    const modelsData = await modelsRes.json();
-    if (modelsData && modelsData.data) {
-      const activeGroqModels = modelsData.data
-        .map(m => m.id)
-        .filter(id => !id.includes('whisper') && !id.includes('embed') && !id.includes('guard'));
-      if (activeGroqModels.length > 0) {
-        modelsToTry = [...new Set([...FALLBACK_MODELS.filter(m => activeGroqModels.includes(m)), ...activeGroqModels])];
-      }
-    }
-  } catch (e) {}
-
-  for (const model of modelsToTry) {
+  for (const model of FALLBACK_MODELS) {
     try {
       const response = await fetch('https://api.groq.com/openai/v1/chat/completions', {
         method: 'POST',
@@ -153,23 +157,26 @@ async function polishAndTranslate(rawText, targetLang, nativeLang = 'Ukrainian')
           'Content-Type': 'application/json'
         },
         body: JSON.stringify({
-          model: model,
+          model,
           response_format: { type: 'json_object' },
           messages: [
             {
               role: 'system',
-              content: `You are an expert bilingual interpreter and native-speaker editor.
-The speaker's interface/native language is ${safeNativeLang}, and the listener's target language is ${safeTargetLang}.
-The input comes from voice-to-text transcription and may contain speech recognition errors, phonetic distortions, mixed words, or a heavy foreign accent.
+              content: `You are an expert bilingual interpreter, native-speaker editor, and context-aware linguist.
+The speaker's native/interface language is ${safeNativeLang}, and the listener's target language is ${safeTargetLang}.
+Input comes from speech-to-text or text chat and may include slang, idioms, colloquialisms, voice recognition typos, or foreign accents.
 
-CRITICAL STRICT RULES:
-1. RUSSIAN IS STRICTLY BANNED: Never output a single Russian word, Russian spelling, or Russian letter (like ы, э, ъ, ё) in either "polishedOriginal" or "translatedText".
-2. RESPECT SPEAKER'S NATIVE LANGUAGE (${safeNativeLang}):
-   - Restore speaker's true intended meaning into pure, fluent ${safeNativeLang}.
-3. TRANSLATION ("translatedText"):
-   - Translate cleanly and naturally into ${safeTargetLang}.
+STRICT RULES:
+1. RUSSIAN IS STRICTLY FORBIDDEN: Never output a single Russian word, Russian spelling, or Russian characters (ы, э, ъ, ё) in either "polishedOriginal" or "translatedText".
+2. CONTEXT, SLANG & CLARITY:
+   - Understand conversational slang, regional expressions, and context accurately.
+   - Repair phonetic speech-to-text glitches and surzhyk into clear, natural, native ${safeNativeLang} in "polishedOriginal" without losing the speaker's tone or meaning.
+   - Never produce gibberish, machine artifacts, or untranslated foreign fragments.
+3. TARGET TRANSLATION ("translatedText"):
+   - If ${safeNativeLang} === ${safeTargetLang}, set "translatedText" identical to "polishedOriginal".
+   - Otherwise, translate the exact contextual meaning into natural, idiomatic, crystal-clear ${safeTargetLang} that any native listener understands effortlessly.
 
-Return ONLY valid JSON with exact keys:
+Return ONLY valid JSON:
 {"polishedOriginal": "...", "translatedText": "..."}`
             },
             { role: 'user', content: rawText }
@@ -180,7 +187,6 @@ Return ONLY valid JSON with exact keys:
 
       const data = await response.json();
       if (data.error) continue;
-
       const content = data.choices?.[0]?.message?.content?.trim();
       if (content) {
         const parsed = JSON.parse(content);
@@ -198,7 +204,7 @@ Return ONLY valid JSON with exact keys:
 }
 
 async function transcribeAudio(base64Audio) {
-  if (!GROQ_API_KEY || !base64Audio) return 'Voice message';
+  if (!GROQ_API_KEY || !base64Audio) return '';
   try {
     const base64Data = base64Audio.split(';base64,').pop();
     const buffer = Buffer.from(base64Data, 'base64');
@@ -210,7 +216,7 @@ async function transcribeAudio(base64Audio) {
     formData.append('temperature', '0');
     formData.append(
       'prompt',
-      'Привіт, що ти сьогодні робиш? Як справи? Дякую! Hola, ¿cómo estás? Hallo, wie geht es dir? Hello, how are you? Bonjour, comment ça va?'
+      'Привіт, як справи? Що нового? Дякую! Hola, ¿cómo estás? Hallo, wie geht es dir? Hello, how are you? Bonjour, comment ça va?'
     );
 
     const response = await fetch('https://api.groq.com/openai/v1/audio/transcriptions', {
@@ -219,70 +225,196 @@ async function transcribeAudio(base64Audio) {
       body: formData
     });
     const data = await response.json();
-    return data.text?.trim() || 'Voice message';
+    return (data.text || '').trim();
   } catch (e) {
-    return 'Voice message';
+    return '';
   }
 }
 
 let activeSockets = {};
 let userCustomizations = {};
-const deliveryQueues = new Map();
 
-function enqueueTask(queueKey, fn) {
-  const prev = deliveryQueues.get(queueKey) || Promise.resolve();
-  const next = prev.then(fn).catch(() => {});
-  deliveryQueues.set(queueKey, next);
-  return next;
+function findSocketIdsByUser(targetName) {
+  const canonTarget = normalizeCanonicalNick(targetName);
+  const lowerTarget = String(targetName || '').toLowerCase().trim();
+  return Object.entries(activeSockets)
+    .filter(([, info]) => info && (info.canonKey === canonTarget || info.username.toLowerCase() === lowerTarget))
+    .map(([id]) => id);
 }
 
 function deliverPendingMessages(socket, username) {
   const cleanUser = username.toLowerCase().trim();
-  if (offlineMessages[cleanUser] && offlineMessages[cleanUser].length > 0) {
-    socket.emit('sync-offline-messages', offlineMessages[cleanUser]);
+  const canonUser = normalizeCanonicalNick(username);
+  const list = [
+    ...(offlineMessages[cleanUser] || []),
+    ...(canonUser !== cleanUser ? (offlineMessages[canonUser] || []) : [])
+  ];
+  if (list.length > 0) {
+    socket.emit('sync-offline-messages', list);
     delete offlineMessages[cleanUser];
+    delete offlineMessages[canonUser];
     saveOfflineMessages();
   }
 }
 
-function getGroupsForUser(uname) {
-  const clean = (uname || '').toLowerCase().trim();
-  if (!clean) return [];
+function getUserGroups(username) {
+  const canonUser = normalizeCanonicalNick(username);
+  if (!canonUser) return [];
   return Object.values(groupsState).filter(
-    (g) => Array.isArray(g.members) && g.members.some((m) => m.toLowerCase() === clean)
+    (g) => Array.isArray(g.members) && g.members.some((m) => normalizeCanonicalNick(m) === canonUser)
   );
 }
 
-function sendGroupsUpdate(uname) {
-  const clean = (uname || '').toLowerCase().trim();
-  if (!clean) return;
-  const userGroups = getGroupsForUser(clean);
-  Object.entries(activeSockets).forEach(([sid, sockUser]) => {
-    if (sockUser && sockUser.toLowerCase().trim() === clean) {
-      io.to(sid).emit('groups-updated', userGroups);
-    }
+function enrichGroupMembers(grp) {
+  return (grp.members || []).map((m) => {
+    const canon = normalizeCanonicalNick(m);
+    const lower = m.toLowerCase().trim();
+    const isOnline = findSocketIdsByUser(m).length > 0;
+    const lang = userLanguages[canon] || userLanguages[lower] || (usersRegistry[canon]?.lang) || 'Ukrainian';
+    return {
+      name: m,
+      isOnline,
+      lang,
+      color: userCustomizations[m]?.color || null,
+      avatar: userCustomizations[m]?.avatar || null
+    };
   });
+}
+
+function emitGroupsToUser(username) {
+  const userGroups = getUserGroups(username).map((g) => ({
+    ...g,
+    memberDetails: enrichGroupMembers(g)
+  }));
+  findSocketIdsByUser(username).forEach((sockId) => {
+    io.to(sockId).emit('groups-updated', userGroups);
+  });
+}
+
+function broadcastGroupsToAllMembers(grp) {
+  if (!grp || !Array.isArray(grp.members)) return;
+  grp.members.forEach((m) => emitGroupsToUser(m));
+}
+
+const deliveryQueues = new Map();
+function enqueueDelivery(queueKey, taskFn) {
+  const prev = deliveryQueues.get(queueKey) || Promise.resolve();
+  const next = prev.then(taskFn).catch(() => {});
+  deliveryQueues.set(queueKey, next);
+  return next;
 }
 
 io.on('connection', (socket) => {
   let currentUsername = null;
+  let currentCanonKey = null;
 
-  socket.on('join', ({ username, lang }) => {
-    if (!username) return;
-    currentUsername = username.trim();
-    activeSockets[socket.id] = currentUsername;
-    const cleanKey = currentUsername.toLowerCase();
+  socket.emit('app-version', { version: APP_VERSION });
+
+  socket.on('register-or-join', ({ username, lang, deviceToken, isRename, oldUsername }) => {
+    const rawNick = String(username || '').trim();
+    if (!rawNick) return;
+
+    const canonKey = normalizeCanonicalNick(rawNick);
+    if (!canonKey) return;
+
+    const existing = usersRegistry[canonKey];
+
+    if (existing && existing.deviceToken && deviceToken && existing.deviceToken !== deviceToken) {
+      socket.emit('nickname-rejected', {
+        reason: 'NICKNAME_TAKEN',
+        existingName: existing.displayName
+      });
+      return;
+    }
+
+    if (isRename && oldUsername) {
+      const oldCanon = normalizeCanonicalNick(oldUsername);
+      if (oldCanon && oldCanon !== canonKey && usersRegistry[oldCanon] && usersRegistry[oldCanon].deviceToken === deviceToken) {
+        delete usersRegistry[oldCanon];
+      }
+    }
+
+    usersRegistry[canonKey] = {
+      displayName: rawNick,
+      deviceToken: deviceToken || (existing?.deviceToken) || ('dev_' + Date.now()),
+      lang: (lang && lang !== 'Russian') ? lang : (existing?.lang || 'Ukrainian'),
+      lastActive: Date.now(),
+      blockedList: existing?.blockedList || []
+    };
+    saveUsersRegistry();
+
+    currentUsername = rawNick;
+    currentCanonKey = canonKey;
+    activeSockets[socket.id] = { username: currentUsername, canonKey };
 
     if (lang && lang !== 'Russian') {
-      setLangSafe(currentUsername, lang);
-    } else if (!userLanguages[cleanKey]) {
-      setLangSafe(currentUsername, 'Ukrainian');
+      setUserLanguageSafe(currentUsername, lang);
+    } else if (!userLanguages[canonKey]) {
+      setUserLanguageSafe(currentUsername, 'Ukrainian');
+    }
+
+    socket.emit('registration-confirmed', {
+      username: currentUsername,
+      lang: userLanguages[canonKey] || 'Ukrainian',
+      version: APP_VERSION
+    });
+    socket.emit('sync-customizations', userCustomizations);
+    emitGroupsToUser(currentUsername);
+    deliverPendingMessages(socket, currentUsername);
+    broadcastUsers();
+  });
+
+  socket.on('join', ({ username, lang, deviceToken }) => {
+    const rawNick = String(username || '').trim();
+    if (!rawNick) return;
+    const canonKey = normalizeCanonicalNick(rawNick);
+    const existing = usersRegistry[canonKey];
+
+    if (existing && existing.deviceToken && deviceToken && existing.deviceToken !== deviceToken) {
+      socket.emit('nickname-rejected', {
+        reason: 'NICKNAME_TAKEN',
+        existingName: existing.displayName
+      });
+      return;
+    }
+
+    if (!existing) {
+      usersRegistry[canonKey] = {
+        displayName: rawNick,
+        deviceToken: deviceToken || ('dev_' + Date.now()),
+        lang: (lang && lang !== 'Russian') ? lang : 'Ukrainian',
+        lastActive: Date.now(),
+        blockedList: []
+      };
+      saveUsersRegistry();
+    } else {
+      existing.lastActive = Date.now();
+      saveUsersRegistry();
+    }
+
+    currentUsername = rawNick;
+    currentCanonKey = canonKey;
+    activeSockets[socket.id] = { username: currentUsername, canonKey };
+
+    if (lang && lang !== 'Russian') {
+      setUserLanguageSafe(currentUsername, lang);
     }
 
     socket.emit('sync-customizations', userCustomizations);
-    socket.emit('groups-updated', getGroupsForUser(currentUsername));
+    emitGroupsToUser(currentUsername);
     deliverPendingMessages(socket, currentUsername);
     broadcastUsers();
+  });
+
+  socket.on('delete-account', ({ username, deviceToken }) => {
+    const canonKey = normalizeCanonicalNick(username || currentUsername);
+    if (!canonKey || !usersRegistry[canonKey]) return;
+    if (!deviceToken || usersRegistry[canonKey].deviceToken === deviceToken) {
+      delete usersRegistry[canonKey];
+      delete userLanguages[canonKey];
+      saveUsersRegistry();
+      saveUserLanguages();
+    }
   });
 
   socket.on('request-offline-messages', (username) => {
@@ -291,13 +423,14 @@ io.on('connection', (socket) => {
 
   socket.on('update-language', (lang) => {
     if (currentUsername && lang && lang !== 'Russian') {
-      setLangSafe(currentUsername, lang);
+      setUserLanguageSafe(currentUsername, lang);
+      getUserGroups(currentUsername).forEach((g) => broadcastGroupsToAllMembers(g));
     }
   });
 
   socket.on('subscribe-push', ({ username, subscription }) => {
     if (username && subscription) {
-      pushState.subscriptions[username.toLowerCase().trim()] = subscription;
+      pushState.subscriptions[normalizeCanonicalNick(username)] = subscription;
       savePushState();
     }
   });
@@ -308,61 +441,198 @@ io.on('connection', (socket) => {
     io.emit('sync-customizations', userCustomizations);
   });
 
-  socket.on('add-contact', () => {
+  socket.on('add-contact', (targetName) => {
     socket.emit('sync-customizations', userCustomizations);
+    if (!currentUsername || !targetName) return;
+    const targetCanon = normalizeCanonicalNick(targetName);
+    const senderCanon = normalizeCanonicalNick(currentUsername);
+    const targetRec = usersRegistry[targetCanon];
+
+    if (targetRec && Array.isArray(targetRec.blockedList) && targetRec.blockedList.includes(senderCanon)) {
+      const targetSockets = findSocketIdsByUser(targetName);
+      if (targetSockets.length > 0) {
+        targetSockets.forEach((sid) => {
+          io.to(sid).emit('contact-add-request', {
+            fromUser: currentUsername,
+            fromLang: userLanguages[senderCanon] || 'Ukrainian'
+          });
+        });
+      } else {
+        const cleanTarget = targetName.toLowerCase().trim();
+        if (!offlineMessages[cleanTarget]) offlineMessages[cleanTarget] = [];
+        offlineMessages[cleanTarget].push({
+          type: 'contact-add-request',
+          fromUser: currentUsername,
+          fromLang: userLanguages[senderCanon] || 'Ukrainian',
+          timestamp: Date.now()
+        });
+        saveOfflineMessages();
+      }
+    }
   });
 
-  socket.on('create-group', ({ groupName, creator }) => {
-    const cleanGroupName = (groupName || '').trim();
-    const cleanCreator = (creator || currentUsername || '').trim();
-    if (!cleanGroupName || !cleanCreator) return;
+  socket.on('remove-contact-block', ({ targetName }) => {
+    if (!currentCanonKey || !targetName) return;
+    const targetCanon = normalizeCanonicalNick(targetName);
+    if (!usersRegistry[currentCanonKey]) {
+      usersRegistry[currentCanonKey] = {
+        displayName: currentUsername,
+        deviceToken: 'dev_' + Date.now(),
+        lang: 'Ukrainian',
+        lastActive: Date.now(),
+        blockedList: []
+      };
+    }
+    const bl = usersRegistry[currentCanonKey].blockedList || [];
+    if (!bl.includes(targetCanon)) {
+      bl.push(targetCanon);
+      usersRegistry[currentCanonKey].blockedList = bl;
+      saveUsersRegistry();
+    }
+  });
 
-    const groupId = 'grp_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 5);
+  socket.on('respond-contact-request', ({ fromUser, allow }) => {
+    if (!currentCanonKey || !fromUser) return;
+    const fromCanon = normalizeCanonicalNick(fromUser);
+    if (allow && usersRegistry[currentCanonKey]) {
+      usersRegistry[currentCanonKey].blockedList = (usersRegistry[currentCanonKey].blockedList || []).filter((c) => c !== fromCanon);
+      saveUsersRegistry();
+    }
+    findSocketIdsByUser(fromUser).forEach((sid) => {
+      io.to(sid).emit('contact-request-result', {
+        byUser: currentUsername,
+        allowed: !!allow
+      });
+    });
+  });
+
+  socket.on('create-group', ({ groupName, creator, members }) => {
+    const cleanName = String(groupName || '').trim();
+    const creatorName = String(creator || currentUsername || '').trim();
+    if (!cleanName || !creatorName) return;
+
+    const initialMembers = [creatorName];
+    if (Array.isArray(members)) {
+      members.forEach((m) => {
+        const cleanM = String(m || '').trim();
+        if (cleanM && !initialMembers.some((x) => normalizeCanonicalNick(x) === normalizeCanonicalNick(cleanM))) {
+          initialMembers.push(cleanM);
+        }
+      });
+    }
+
+    const groupId = 'grp_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 6);
     groupsState[groupId] = {
       id: groupId,
-      name: cleanGroupName,
-      creator: cleanCreator,
-      members: [cleanCreator],
-      langs: [userLanguages[cleanCreator.toLowerCase()] || 'Ukrainian']
+      name: cleanName,
+      creator: creatorName,
+      members: initialMembers,
+      createdAt: Date.now()
     };
     saveGroupsState();
-    sendGroupsUpdate(cleanCreator);
+    broadcastGroupsToAllMembers(groupsState[groupId]);
   });
 
-  socket.on('join-group', ({ groupId, username: memberName, lang }) => {
-    const cleanMember = (memberName || currentUsername || '').trim();
+  socket.on('join-group', ({ groupId, username: memberName }) => {
+    const cleanMember = String(memberName || currentUsername || '').trim();
     const grp = groupsState[groupId];
     if (!grp || !cleanMember) return;
-    if (lang && lang !== 'Russian') {
-      setLangSafe(cleanMember, lang);
-    }
-    if (!grp.members.some((m) => m.toLowerCase() === cleanMember.toLowerCase())) {
+    if (!grp.members.some((m) => normalizeCanonicalNick(m) === normalizeCanonicalNick(cleanMember))) {
       grp.members.push(cleanMember);
+      saveGroupsState();
     }
-    const memberLang = userLanguages[cleanMember.toLowerCase()] || 'Ukrainian';
-    if (!Array.isArray(grp.langs)) grp.langs = [];
-    if (!grp.langs.includes(memberLang)) grp.langs.push(memberLang);
-    saveGroupsState();
-    grp.members.forEach((m) => sendGroupsUpdate(m));
+    broadcastGroupsToAllMembers(grp);
   });
 
-  async function deliverDirect(recipientName, senderName, senderLang, rawInputText, groupMeta = null) {
-    const cleanRecipient = (recipientName || '').toLowerCase().trim();
+  socket.on('group-add-member', ({ groupId, memberName }) => {
+    const grp = groupsState[groupId];
+    const cleanMember = String(memberName || '').trim();
+    if (!grp || !cleanMember) return;
+    if (!grp.members.some((m) => normalizeCanonicalNick(m) === normalizeCanonicalNick(cleanMember))) {
+      grp.members.push(cleanMember);
+      saveGroupsState();
+    }
+    broadcastGroupsToAllMembers(grp);
+  });
+
+  socket.on('group-remove-member', ({ groupId, memberName }) => {
+    const grp = groupsState[groupId];
+    const targetCanon = normalizeCanonicalNick(memberName);
+    if (!grp || !targetCanon) return;
+    grp.members = grp.members.filter((m) => normalizeCanonicalNick(m) !== targetCanon);
+    if (grp.members.length === 0) {
+      delete groupsState[groupId];
+    } else {
+      broadcastGroupsToAllMembers(grp);
+    }
+    saveGroupsState();
+    emitGroupsToUser(memberName);
+  });
+
+  socket.on('speaking-status', ({ recipient, isGroup, isSpeaking, speaker }) => {
+    const speakerName = String(speaker || currentUsername || '').trim();
+    if (!speakerName || !recipient) return;
+    const speakerCanon = normalizeCanonicalNick(speakerName);
+    const speakerLang = userLanguages[speakerCanon] || 'Ukrainian';
+
+    if (isGroup && groupsState[recipient]) {
+      const grp = groupsState[recipient];
+      grp.members.forEach((member) => {
+        findSocketIdsByUser(member).forEach((sockId) => {
+          io.to(sockId).emit('speaking-status', {
+            groupId: grp.id,
+            speaker: speakerName,
+            speakerLang,
+            isSpeaking: !!isSpeaking
+          });
+        });
+      });
+    } else {
+      findSocketIdsByUser(recipient).forEach((sockId) => {
+        io.to(sockId).emit('speaking-status', {
+          speaker: speakerName,
+          speakerLang,
+          isSpeaking: !!isSpeaking
+        });
+      });
+    }
+  });
+
+  async function deliverToSingleRecipient(recipientName, senderName, senderLang, rawInputText, groupMeta = null) {
+    const cleanRecipient = String(recipientName || '').toLowerCase().trim();
+    const canonRecipient = normalizeCanonicalNick(recipientName);
     if (!cleanRecipient) return null;
 
-    const recipientSocketIds = Object.keys(activeSockets).filter(
-      id => activeSockets[id] && activeSockets[id].toLowerCase().trim() === cleanRecipient
-    );
+    if (!groupMeta) {
+      const targetRec = usersRegistry[canonRecipient];
+      const senderCanon = normalizeCanonicalNick(senderName);
+      if (targetRec && Array.isArray(targetRec.blockedList) && targetRec.blockedList.includes(senderCanon)) {
+        const targetSockets = findSocketIdsByUser(recipientName);
+        if (targetSockets.length > 0) {
+          targetSockets.forEach((sid) => {
+            io.to(sid).emit('contact-add-request', {
+              fromUser: senderName,
+              fromLang: senderLang,
+              pendingText: rawInputText
+            });
+          });
+        }
+        return null;
+      }
+    }
 
-    const foundKey = Object.keys(userLanguages).find(k => k.toLowerCase() === cleanRecipient);
-    const recipientLang = foundKey ? userLanguages[foundKey] : ((senderLang === 'Ukrainian') ? 'English' : 'Ukrainian');
+    let recipientLang = userLanguages[canonRecipient] || userLanguages[cleanRecipient];
+    if (!recipientLang) {
+      recipientLang = (senderLang === 'Ukrainian') ? 'English' : 'Ukrainian';
+    }
 
     const { polishedOriginal, translatedText } = await polishAndTranslate(rawInputText, recipientLang, senderLang);
 
-    const messagePayload = {
+    const payload = {
       id: Date.now() + '_' + Math.random().toString(36).slice(2, 7),
       sender: senderName,
-      senderLang: senderLang,
+      senderLang,
+      targetLang: recipientLang,
       recipient: recipientName,
       groupId: groupMeta ? groupMeta.id : null,
       groupName: groupMeta ? groupMeta.name : null,
@@ -371,19 +641,20 @@ io.on('connection', (socket) => {
       timestamp: Date.now()
     };
 
+    const recipientSocketIds = findSocketIdsByUser(recipientName);
+
     if (recipientSocketIds.length > 0) {
-      recipientSocketIds.forEach((sid) => io.to(sid).emit('incoming-message', messagePayload));
+      recipientSocketIds.forEach((sockId) => io.to(sockId).emit('incoming-message', payload));
     } else {
-      if (!offlineMessages[cleanRecipient]) {
-        offlineMessages[cleanRecipient] = [];
-      }
-      offlineMessages[cleanRecipient].push(messagePayload);
+      if (!offlineMessages[cleanRecipient]) offlineMessages[cleanRecipient] = [];
+      offlineMessages[cleanRecipient].push(payload);
       saveOfflineMessages();
     }
 
-    if (pushState.subscriptions[cleanRecipient]) {
+    const pushSub = pushState.subscriptions[canonRecipient] || pushState.subscriptions[cleanRecipient];
+    if (pushSub) {
       const unreadTotal = (offlineMessages[cleanRecipient]?.length) || 1;
-      const pushTitle = groupMeta ? `${groupMeta.name} (${senderName})` : senderName;
+      const pushTitle = groupMeta ? `${groupMeta.name} · ${senderName}` : senderName;
       const pushPayload = JSON.stringify({
         title: pushTitle,
         body: translatedText,
@@ -392,36 +663,46 @@ io.on('connection', (socket) => {
         sound: '/mixkit-retro-game-notification-212.wav',
         url: '/'
       });
-      webpush.sendNotification(pushState.subscriptions[cleanRecipient], pushPayload).catch(() => {});
+      webpush.sendNotification(pushSub, pushPayload).catch(() => {});
     }
 
-    return messagePayload;
+    return payload;
   }
 
   async function handleOutgoingMessage(data, rawInputText, socketEmitter) {
-    const senderName = (data.sender || currentUsername || 'Habla').trim();
+    if (!rawInputText || !rawInputText.trim()) return;
+    const senderName = String(data.sender || currentUsername || 'Habla').trim();
     const cleanSenderKey = senderName.toLowerCase();
+    const canonSenderKey = normalizeCanonicalNick(senderName);
 
     if (data.senderLang && data.senderLang !== 'Russian') {
-      setLangSafe(senderName, data.senderLang);
+      setUserLanguageSafe(senderName, data.senderLang);
     }
 
-    const senderLang = userLanguages[cleanSenderKey] ||
+    const senderLang = userLanguages[canonSenderKey] || userLanguages[cleanSenderKey] ||
       ((data.senderLang && data.senderLang !== 'Russian') ? data.senderLang : 'Ukrainian');
 
     if (data.isGroup && data.recipient && groupsState[data.recipient]) {
       const grp = groupsState[data.recipient];
-      await enqueueTask(`grp_${grp.id}`, async () => {
-        const recipients = grp.members.filter((m) => m.toLowerCase() !== cleanSenderKey);
-        let firstSent = null;
+      const queueKey = `group_${grp.id}`;
+      await enqueueDelivery(queueKey, async () => {
+        const recipients = grp.members.filter((m) => normalizeCanonicalNick(m) !== canonSenderKey);
+        let firstSentPayload = null;
         for (const member of recipients) {
-          const delivered = await deliverDirect(member, senderName, senderLang, rawInputText, { id: grp.id, name: grp.name });
-          if (!firstSent && delivered) firstSent = delivered;
+          const delivered = await deliverToSingleRecipient(
+            member,
+            senderName,
+            senderLang,
+            rawInputText,
+            { id: grp.id, name: grp.name }
+          );
+          if (!firstSentPayload && delivered) firstSentPayload = delivered;
         }
-        const echoPayload = firstSent || {
+        const echoPayload = firstSentPayload || {
           id: Date.now() + '_' + Math.random().toString(36).slice(2, 7),
           sender: senderName,
           senderLang,
+          targetLang: senderLang,
           recipient: grp.id,
           groupId: grp.id,
           groupName: grp.name,
@@ -429,22 +710,17 @@ io.on('connection', (socket) => {
           originalText: rawInputText,
           timestamp: Date.now()
         };
-        socketEmitter.emit('incoming-message', {
-          ...echoPayload,
-          isSent: true
-        });
+        socketEmitter.emit('incoming-message', { ...echoPayload, isSent: true });
       });
       return;
     }
 
-    const cleanRecipient = (data.recipient || '').toLowerCase().trim();
-    await enqueueTask(`dm_${cleanRecipient}`, async () => {
-      const delivered = await deliverDirect(data.recipient, senderName, senderLang, rawInputText, null);
+    const cleanRecipient = String(data.recipient || '').toLowerCase().trim();
+    const queueKey = `dm_${cleanRecipient}`;
+    await enqueueDelivery(queueKey, async () => {
+      const delivered = await deliverToSingleRecipient(data.recipient, senderName, senderLang, rawInputText, null);
       if (delivered) {
-        socketEmitter.emit('incoming-message', {
-          ...delivered,
-          isSent: true
-        });
+        socketEmitter.emit('incoming-message', { ...delivered, isSent: true });
       }
     });
   }
@@ -455,21 +731,35 @@ io.on('connection', (socket) => {
 
   socket.on('voice-message', async (data) => {
     const transcribedText = await transcribeAudio(data.audio);
+    if (!transcribedText) return;
     await handleOutgoingMessage(data, transcribedText, socket);
   });
 
   socket.on('disconnect', () => {
+    const info = activeSockets[socket.id];
     delete activeSockets[socket.id];
     broadcastUsers();
+    if (info && info.username) {
+      getUserGroups(info.username).forEach((g) => broadcastGroupsToAllMembers(g));
+    }
   });
 });
 
 function broadcastUsers() {
-  const usersList = Object.values(activeSockets).map(name => ({ name, isOnline: true }));
-  io.emit('update-users', usersList);
+  const uniqueOnline = new Map();
+  Object.values(activeSockets).forEach((info) => {
+    if (info && info.username) {
+      uniqueOnline.set(info.canonKey, {
+        name: info.username,
+        isOnline: true,
+        lang: userLanguages[info.canonKey] || 'Ukrainian'
+      });
+    }
+  });
+  io.emit('update-users', Array.from(uniqueOnline.values()));
 }
 
 const PORT = process.env.PORT || 3000;
 server.listen(PORT, () => {
-  console.log(`Server is running on port ${PORT}`);
+  console.log(`Habla Mobile H2H server v${APP_VERSION} running on port ${PORT}`);
 });

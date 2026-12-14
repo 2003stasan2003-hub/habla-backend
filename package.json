@@ -1,15 +1,15 @@
 {
   "name": "habla-backend",
-  "version": "1.2.0",
-  "description": "Habla Mobile Backend",
-  "type": "module",
+  "version": "3.6.0",
+  "description": "Habla Mobile (H2H) — Multilingual real-time voice & text messenger with group chats, security, 12 themes, and Web Push",
   "main": "server.js",
+  "type": "module",
   "scripts": {
     "start": "node server.js"
   },
   "dependencies": {
     "express": "^4.19.2",
     "socket.io": "^4.7.5",
-    "web-push": "^3.6.6"
+    "web-push": "^3.6.7"
   }
 }
