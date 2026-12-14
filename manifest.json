@@ -1,10 +1,12 @@
 {
-  "name": "Habla Mobile 3.0",
+  "name": "Habla Mobile",
   "short_name": "Habla",
+  "description": "Instant multilingual voice and text chat with group rooms",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#0e1621",
   "theme_color": "#0e1621",
+  "orientation": "portrait",
   "icons": [
     {
       "src": "/icon.png",
@@ -14,7 +16,7 @@
     {
       "src": "/icon.png",
       "sizes": "512x512",
-      "type": "image/png"
+      "type: "image/png"
     }
   ]
 }

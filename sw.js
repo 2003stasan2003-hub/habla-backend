@@ -1,60 +1,145 @@
-self.addEventListener('push', function (event) {
-    if (!event.data) return;
+const CACHE_NAME = 'habla-mobile-v2026-12-14';
+const STATIC_ASSETS = [
+  '/',
+  '/index.html',
+  '/manifest.json',
+  '/icon.png',
+  '/mixkit-retro-game-notification-212.wav'
+];
 
-    let data = {};
+self.addEventListener('install', (event) => {
+  event.waitUntil(
+    caches.open(CACHE_NAME).then((cache) => {
+      return Promise.all(
+        STATIC_ASSETS.map((url) =>
+          cache.add(url).catch(() => {})
+        )
+      );
+    }).then(() => self.skipWaiting())
+  );
+});
+
+self.addEventListener('activate', (event) => {
+  event.waitUntil(
+    caches.keys().then((keys) =>
+      Promise.all(
+        keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k))
+      )
+    ).then(() => self.clients.claim())
+  );
+});
+
+async function applyBadge(count) {
+  const safeCount = Math.max(0, Number(count) || 0);
+  if (self.navigator && 'setAppBadge' in self.navigator) {
     try {
-        data = event.data.json();
-    } catch (e) {
-        data = { title: 'Habla Mobile', body: event.data.text() };
-    }
+      if (safeCount > 0) {
+        await self.navigator.setAppBadge(safeCount);
+      } else if ('clearAppBadge' in self.navigator) {
+        await self.navigator.clearAppBadge();
+      }
+    } catch (e) {}
+  }
+}
 
-    const title = data.title || 'Habla Mobile';
-    const count = data.unreadCount || 1;
+async function showUnreadNotification(title, body, badgeCount, soundUrl) {
+  const safeCount = Math.max(1, Number(badgeCount) || 1);
+  const displayTitle = safeCount > 1 ? `${title} (${safeCount})` : title;
 
-    const options = {
-        body: data.body || 'Нове повідомлення',
-        icon: '/icon.png',
-        badge: '/icon.png',
-        tag: data.tag || 'habla-msg',
-        renotify: true,
-        sound: data.sound || '/mixkit-retro-game-notification-212.wav',
-        data: { url: data.url || '/', sender: title }
-    };
+  await applyBadge(safeCount);
 
-    const promises = [self.registration.showNotification(title, options)];
-    if (self.navigator && 'setAppBadge' in self.navigator) {
-        promises.push(self.navigator.setAppBadge(count).catch(() => {}));
-    }
+  if (self.Notification && Notification.permission === 'granted') {
+    await self.registration.showNotification(displayTitle, {
+      body: body || 'Нове повідомлення',
+      icon: '/icon.png',
+      badge: '/icon.png',
+      tag: 'habla-unread-badge',
+      renotify: true,
+      silent: false,
+      sound: soundUrl || '/mixkit-retro-game-notification-212.wav',
+      data: {
+        url: '/',
+        badgeCount: safeCount
+      }
+    });
+  }
+}
 
-    event.waitUntil(Promise.all(promises));
+self.addEventListener('push', function (event) {
+  if (!event.data) return;
+
+  let data = {};
+  try {
+    data = event.data.json();
+  } catch (e) {
+    data = { title: 'Habla Mobile', body: event.data.text() };
+  }
+
+  const title = data.title || 'Habla Mobile';
+  const badgeCount = typeof data.badgeCount === 'number' ? data.badgeCount : 1;
+
+  event.waitUntil(
+    Promise.all([
+      showUnreadNotification(title, data.body, badgeCount, data.sound),
+      self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clientList) => {
+        clientList.forEach((client) => {
+          client.postMessage({ type: 'SYNC_OFFLINE' });
+        });
+      }).catch(() => {})
+    ])
+  );
 });
 
 self.addEventListener('message', function (event) {
-    if (!event.data) return;
-    if (event.data.type === 'SET_BADGE') {
-        const count = Math.max(0, Number(event.data.count) || 0);
-        if (self.navigator && 'setAppBadge' in self.navigator) {
-            event.waitUntil(
-                (count > 0 ? self.navigator.setAppBadge(count) : self.navigator.clearAppBadge()).catch(() => {})
-            );
-        }
-    }
+  if (!event.data) return;
+
+  if (event.data.type === 'SET_BADGE') {
+    event.waitUntil(applyBadge(event.data.count));
+    return;
+  }
+
+  if (event.data.type === 'SHOW_BADGE_NOTIFICATION') {
+    event.waitUntil(
+      showUnreadNotification(
+        event.data.title || 'Habla Mobile',
+        event.data.body || 'Нове повідомлення',
+        event.data.count || 1,
+        event.data.sound
+      )
+    );
+    return;
+  }
+
+  if (event.data.type === 'CLEAR_NOTIFICATIONS') {
+    event.waitUntil(
+      Promise.all([
+        applyBadge(0),
+        self.registration.getNotifications({ tag: 'habla-unread-badge' }).then((list) => {
+          list.forEach((n) => n.close());
+        }).catch(() => {})
+      ])
+    );
+  }
 });
 
 self.addEventListener('notificationclick', function (event) {
-    event.notification.close();
-    event.waitUntil(
-        clients.matchAll({ type: 'window', includeUncontrolled: true }).then(function (clientList) {
-            for (let i = 0; i < clientList.length; i++) {
-                let client = clientList[i];
-                if ('focus' in client) {
-                    client.postMessage({ type: 'SYNC_OFFLINE' });
-                    return client.focus();
-                }
-            }
-            if (clients.openWindow) {
-                return clients.openWindow('/');
-            }
-        })
-    );
+  event.notification.close();
+  event.waitUntil(
+    Promise.all([
+      applyBadge(0),
+      clients.matchAll({ type: 'window', includeUncontrolled: true }).then(function (clientList) {
+        for (let i = 0; i < clientList.length; i++) {
+          const client = clientList[i];
+          if ('focus' in client) {
+            client.postMessage({ type: 'NOTIFICATION_CLICKED' });
+            client.postMessage({ type: 'SYNC_OFFLINE' });
+            return client.focus();
+          }
+        }
+        if (clients.openWindow) {
+          return clients.openWindow('/');
+        }
+      })
+    ])
+  );
 });
