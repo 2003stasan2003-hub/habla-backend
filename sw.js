@@ -1,7 +1,13 @@
 self.addEventListener('push', function (event) {
     if (!event.data) return;
 
-    const data = event.data.json();
+    let data = {};
+    try {
+        data = event.data.json();
+    } catch (e) {
+        data = { title: 'Habla Mobile', body: event.data.text() };
+    }
+
     const title = data.title || 'Habla Mobile';
     const count = data.unreadCount || 1;
 
@@ -21,6 +27,18 @@ self.addEventListener('push', function (event) {
     }
 
     event.waitUntil(Promise.all(promises));
+});
+
+self.addEventListener('message', function (event) {
+    if (!event.data) return;
+    if (event.data.type === 'SET_BADGE') {
+        const count = Math.max(0, Number(event.data.count) || 0);
+        if (self.navigator && 'setAppBadge' in self.navigator) {
+            event.waitUntil(
+                (count > 0 ? self.navigator.setAppBadge(count) : self.navigator.clearAppBadge()).catch(() => {})
+            );
+        }
+    }
 });
 
 self.addEventListener('notificationclick', function (event) {
