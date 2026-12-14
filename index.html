@@ -1,993 +1,961 @@
 <!DOCTYPE html>
 <html lang="uk">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>Habla Mobile</title>
-<link rel="manifest" href="/manifest.json">
-<meta name="theme-color" content="#0e1621">
-<meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="Habla Mobile">
-<script src="/socket.io/socket.io.js"></script>
-<style>
-* {
-  box-sizing: border-box;
-  margin: 0;
-  padding: 0;
-  -webkit-tap-highlight-color: transparent !important;
-  -webkit-touch-callout: none;
-}
-body {
-  background: #0e1621;
-  color: #f5f7fa;
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-  min-height: 100vh;
-}
-#pull-refresh-indicator {
-  position: fixed;
-  top: 0;
-  left: 0;
-  right: 0;
-  padding: 8px 12px;
-  text-align: center;
-  font-size: 13px;
-  background: #17212b;
-  color: #8fa3b8;
-  z-index: 900;
-  display: none;
-}
-.menu-overlay {
-  position: fixed;
-  inset: 0;
-  background: rgba(0, 0, 0, 0.55);
-  z-index: 950;
-  display: none;
-}
-.menu-overlay.active {
-  display: block;
-}
-.top-mini-watermark {
-  position: fixed;
-  top: 8px;
-  right: 12px;
-  font-size: 11px;
-  opacity: 0.6;
-  cursor: pointer;
-  z-index: 500;
-}
-.app-shell {
-  max-width: 520px;
-  margin: 0 auto;
-  min-height: 100vh;
-  display: flex;
-  flex-direction: column;
-  padding: 16px 16px 96px;
-}
-.card-panel {
-  background: #17212b;
-  border: 1px solid #243447;
-  border-radius: 16px;
-  padding: 18px;
-  margin-bottom: 14px;
-}
-.btn {
-  width: 100%;
-  padding: 13px 16px;
-  border-radius: 12px;
-  border: none;
-  font-size: 15px;
-  font-weight: 600;
-  cursor: pointer;
-  margin-top: 10px;
-  background: #2b5278;
-  color: #fff;
-}
-.btn-secondary {
-  background: #203040;
-  color: #dce6f2;
-  border: 1px solid #334b63;
-}
-@keyframes blinkUpdatePulse {
-  0%, 100% {
-    background: #c62828;
-    box-shadow: 0 0 0 0 rgba(239, 83, 80, 0.75);
-  }
-  50% {
-    background: #ff5252;
-    box-shadow: 0 0 18px 4px rgba(255, 82, 82, 0.85);
-  }
-}
-.btn-update-blinking {
-  animation: blinkUpdatePulse 1.1s infinite ease-in-out;
-  border: 1px solid #ff8a80 !important;
-  color: #ffffff !important;
-}
-.note-box {
-  margin-top: 12px;
-  padding: 10px 12px;
-  border-radius: 10px;
-  background: #101923;
-  border-left: 3px solid #4da3ff;
-  font-size: 13px;
-  line-height: 1.45;
-  color: #c8d6e5;
-}
-.warn-box {
-  margin-top: 12px;
-  padding: 10px 12px;
-  border-radius: 10px;
-  background: #2b1819;
-  border-left: 3px solid #ef5350;
-  font-size: 13px;
-  line-height: 1.45;
-  color: #ffccd2;
-}
-.speaker-banner {
-  display: none;
-  padding: 9px 12px;
-  border-radius: 10px;
-  background: rgba(46, 125, 50, 0.22);
-  border: 1px solid #4caf50;
-  color: #b9f6ca;
-  font-size: 13px;
-  margin-bottom: 10px;
-}
-.speaker-banner.active {
-  display: block;
-}
-.messages-stack {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-.msg-card {
-  background: #17212b;
-  border: 1px solid #243447;
-  border-radius: 12px;
-  padding: 12px 14px;
-}
-.msg-card.speaking-active {
-  border-color: #4caf50;
-  box-shadow: 0 0 12px rgba(76, 175, 80, 0.35);
-}
-.badge-red {
-  display: inline-block;
-  background: #e53935;
-  color: #fff;
-  font-size: 12px;
-  font-weight: 700;
-  padding: 2px 7px;
-  border-radius: 999px;
-  margin-left: 6px;
-}
-.group-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 7px 11px;
-  border-radius: 999px;
-  background: #203040;
-  border: 1px solid #334b63;
-  color: #e6eef7;
-  font-size: 13px;
-  cursor: pointer;
-  margin: 4px 6px 0 0;
-}
-.group-chip.selected {
-  background: #2b5278;
-  border-color: #64b5f6;
-}
-.habla-bottom-bar {
-  position: fixed;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  padding: 12px 16px;
-  background: #0e1621;
-  border-top: 1px solid #1e2c3a;
-  z-index: 800;
-}
-.habla-mic-btn {
-  width: 100%;
-  max-width: 520px;
-  display: block;
-  margin: 0 auto;
-  padding: 15px;
-  border-radius: 999px;
-  border: none;
-  background: #2b5278;
-  color: #fff;
-  font-size: 16px;
-  font-weight: 700;
-  cursor: pointer;
-}
-.habla-mic-btn.recording {
-  background: #c62828;
-}
-.modal-backdrop {
-  position: fixed;
-  inset: 0;
-  background: rgba(0, 0, 0, 0.72);
-  display: none;
-  align-items: center;
-  justify-content: center;
-  padding: 16px;
-  z-index: 1200;
-}
-.modal-backdrop.active {
-  display: flex;
-}
-.modal-box {
-  width: 100%;
-  max-width: 480px;
-  background: #17212b;
-  border: 1px solid #243447;
-  border-radius: 16px;
-  padding: 20px;
-}
-.guide-body {
-  max-height: 60vh;
-  overflow-y: auto;
-  white-space: pre-line;
-  font-size: 13.5px;
-  line-height: 1.5;
-  margin-top: 10px;
-}
-</style>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Habla Mobile</title>
+    <link rel="manifest" href="/manifest.json">
+    <meta name="theme-color" content="#0e1621">
+    <link rel="apple-touch-icon" href="/icon.png">
+    <script src="/socket.io/socket.io.js"></script>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+        body, html {
+            width: 100%; height: 100%; background-color: #0e1621; color: #f5f5f5;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            overflow: hidden; user-select: none;
+        }
+        .app-container { display: flex; flex-direction: column; height: 100vh; width: 100%; position: relative; }
+        .top-header {
+            background-color: #17212b; padding: 14px 20px; display: flex; align-items: center;
+            justify-content: space-between; border-bottom: 1px solid #0e1621; z-index: 20; min-height: 54px;
+        }
+        .header-title { font-weight: 600; font-size: 1.05rem; letter-spacing: 0.3px; }
+        .header-status { font-size: 0.8rem; color: #89a1b2; display: flex; align-items: center; gap: 6px; }
+        .status-dot { width: 8px; height: 8px; border-radius: 50%; background-color: #4caf50; display: inline-block; }
+
+        .main-screen {
+            flex: 1; display: flex; flex-direction: column; align-items: center;
+            justify-content: flex-end; padding: 14px 20px 20px 20px; position: relative; overflow: hidden;
+        }
+        .messages-stack-wrapper {
+            flex: 1; width: 100%; max-width: 440px; display: flex; flex-direction: column;
+            justify-content: flex-end; align-items: center; position: relative;
+            margin-bottom: 14px; overflow-y: auto; padding-top: 8px;
+        }
+        .message-card {
+            width: 100%; background: #182533; border: 1px solid #2b5278; border-radius: 14px;
+            padding: 12px 14px; margin-bottom: 8px; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+            transition: transform 0.25s ease, opacity 0.25s ease;
+        }
+        .message-card.older-1 { opacity: 0.92; transform: scale(0.99); }
+        .message-card.older-2 { opacity: 0.84; transform: scale(0.98); }
+        .message-card.older-3 { opacity: 0.76; transform: scale(0.97); }
+        .message-card.older-4 { opacity: 0.68; transform: scale(0.96); }
+        .message-card.older-5 { opacity: 0.6; transform: scale(0.95); }
+        .message-card.older-6 { opacity: 0.52; transform: scale(0.94); }
+        .message-card.fade-out { opacity: 0; transform: scale(0.9); }
+
+        .msg-meta { font-size: 0.75rem; color: #89a1b2; margin-bottom: 4px; display: flex; justify-content: space-between; }
+        .msg-translated { font-size: 0.98rem; color: #f5f5f5; font-weight: 600; margin-bottom: 4px; line-height: 1.35; }
+        .msg-original { font-size: 0.82rem; color: #9eb3c7; line-height: 1.25; }
+
+        .habla-circle-btn {
+            width: 112px; height: 112px; border-radius: 50%;
+            background: linear-gradient(145deg, #2b5278, #1a3550);
+            border: 2px solid #89a1b2; color: #f5f5f5; font-size: 1.2rem; font-weight: 700;
+            display: flex; align-items: center; justify-content: center; cursor: pointer;
+            box-shadow: 0 10px 26px rgba(0, 0, 0, 0.55); flex-shrink: 0;
+        }
+        .habla-circle-btn.recording {
+            background: linear-gradient(145deg, #d32f2f, #8e0000);
+            border-color: #ff8a80; transform: scale(1.05);
+        }
+
+        .bottom-nav {
+            background-color: #17212b; border-top: 1px solid #0e1621;
+            display: grid; grid-template-columns: repeat(5, 1fr); padding: 6px 0; z-index: 25;
+        }
+        .nav-item {
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
+            gap: 3px; padding: 4px; cursor: pointer; color: #89a1b2; font-size: 0.72rem; position: relative;
+        }
+        .nav-item.active { color: #64b5f6; }
+        .nav-icon { font-size: 1.15rem; }
+
+        .screen-overlay {
+            position: fixed; inset: 0 0 56px 0; background-color: #0e1621;
+            z-index: 15; display: none; flex-direction: column; padding: 16px; overflow-y: auto; gap: 14px;
+        }
+        .screen-overlay.active { display: flex; }
+
+        .contacts-section-card, .groups-section-card {
+            background: rgba(23, 33, 43, 0.75); border: 1px solid #89a1b2; border-radius: 16px;
+            padding: 14px; display: flex; flex-direction: column; gap: 10px;
+        }
+        .saved-contacts-header { display: flex; justify-content: space-between; align-items: center; }
+        .saved-contacts-title { font-size: 0.92rem; font-weight: 600; color: #f5f5f5; }
+        .contacts-grid, .groups-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px 10px; }
+        .contact-grid-item { display: flex; flex-direction: column; align-items: center; gap: 5px; cursor: pointer; position: relative; }
+        .contact-avatar-wrapper { position: relative; width: 52px; height: 52px; }
+        .contact-grid-avatar, .add-contact-grid-circle {
+            width: 52px; height: 52px; border-radius: 50%; display: flex; align-items: center;
+            justify-content: center; font-weight: 700; font-size: 1.05rem; color: #fff;
+        }
+        .add-contact-grid-circle { border: 2px dashed #89a1b2; color: #89a1b2; background: transparent; }
+        .contact-grid-name { font-size: 0.78rem; color: #e2e8f0; text-align: center; max-width: 84px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .group-langs-sub { font-size: 0.62rem; color: #89a1b2; text-align: center; }
+        .group-header-langs { display: inline-flex; gap: 4px; margin-left: 8px; vertical-align: middle; }
+        .group-lang-chip { font-size: 0.62rem; padding: 2px 5px; border-radius: 5px; background: #242f3d; border: 1px solid #2b5278; color: #cbd5e1; }
+
+        .unread-badge {
+            position: absolute; top: -4px; right: -4px; background: #e53935; color: #fff;
+            border-radius: 999px; min-width: 18px; height: 18px; font-size: 0.68rem; font-weight: 700;
+            display: inline-flex; align-items: center; justify-content: center; padding: 0 5px;
+        }
+
+        .test-text-box {
+            position: fixed; bottom: 64px; left: 50%; transform: translateX(-50%);
+            width: calc(100% - 28px); max-width: 440px; background: #17212b; border: 1px solid #2b5278;
+            border-radius: 14px; padding: 10px; display: none; gap: 8px; z-index: 30;
+        }
+        .test-text-box.active { display: flex; }
+        .test-text-input {
+            flex: 1; background: #0e1621; border: 1px solid #2b5278; border-radius: 10px;
+            color: #fff; padding: 9px 12px; font-size: 0.9rem; outline: none;
+        }
+        .test-text-send-btn {
+            background: #2b5278; color: #fff; border: none; border-radius: 10px;
+            padding: 0 14px; font-weight: 600; cursor: pointer;
+        }
+
+        .settings-card { background: #17212b; border: 1px solid #2b5278; border-radius: 14px; padding: 14px; display: flex; flex-direction: column; gap: 10px; }
+        .settings-label { font-size: 0.85rem; color: #9eb3c7; }
+        .settings-select, .add-modal-input {
+            width: 100%; background: #0e1621; border: 1px solid #2b5278; border-radius: 10px;
+            color: #fff; padding: 10px 12px; font-size: 0.9rem; outline: none;
+        }
+        .modal-btn-save, .modal-action-btn {
+            padding: 10px 14px; border-radius: 10px; border: 1px solid #2b5278;
+            background: #2b5278; color: #fff; font-weight: 600; cursor: pointer; flex: 1;
+        }
+        .modal-btn-cancel { background: #242f3d; }
+
+        #welcome-login-modal, #create-group-modal, #guide-screen-modal {
+            position: fixed; inset: 0; background: rgba(14, 22, 33, 0.95);
+            z-index: 120; display: none; align-items: center; justify-content: center; padding: 20px;
+        }
+        #welcome-login-modal.active, #create-group-modal.active, #guide-screen-modal.active { display: flex; }
+        .add-modal-card, .guide-modal-card {
+            width: 100%; max-width: 400px; background: #17212b; border: 1px solid #2b5278;
+            border-radius: 16px; padding: 18px; display: flex; flex-direction: column; gap: 12px; max-height: 86vh; overflow-y: auto;
+        }
+
+        #welcome-screen-overlay {
+            position: fixed; inset: 0; background: #0e1621; z-index: 205;
+            display: none; flex-direction: column; align-items: center;
+            justify-content: center; padding: 20px; overflow-y: auto;
+        }
+        #welcome-screen-overlay.active { display: flex; }
+        .welcome-panel-card {
+            width: 100%; max-width: 390px; background: #17212b;
+            border: 1px solid #2b5278; border-radius: 18px; padding: 22px 18px;
+            display: flex; flex-direction: column; gap: 12px;
+            box-shadow: 0 14px 36px rgba(0, 0, 0, 0.75);
+        }
+        .welcome-logo-badge {
+            width: 78px; height: 78px; border-radius: 18px; overflow: hidden;
+            margin: 0 auto; border: 1px solid #2b5278;
+        }
+        .welcome-logo-badge img { width: 100%; height: 100%; object-fit: cover; display: block; }
+        .welcome-btn-primary {
+            width: 100%; padding: 13px 14px; border-radius: 12px;
+            background: linear-gradient(135deg, #2b5278 0%, #1d3a57 100%);
+            border: 1px solid #89a1b2; color: #f5f5f5; font-size: 0.95rem;
+            font-weight: 700; cursor: pointer; text-align: center;
+        }
+        .welcome-btn-secondary {
+            width: 100%; padding: 12px 14px; border-radius: 12px;
+            background: #242f3d; border: 1px solid #2b5278; color: #f5f5f5;
+            font-size: 0.9rem; font-weight: 600; cursor: pointer; text-align: center;
+        }
+        .welcome-tip-box {
+            background: #101923; border: 1px solid #243447; border-radius: 10px;
+            padding: 10px 12px; font-size: 0.78rem; color: #9eb3c7; line-height: 1.4;
+        }
+        .welcome-perms-row { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; }
+        .perm-pill {
+            font-size: 0.74rem; padding: 5px 10px; border-radius: 999px;
+            border: 1px solid #2b5278; background: #101923; color: #cbd5e1;
+        }
+        .perm-pill.ok { border-color: #22c55e; color: #86efac; background: rgba(34, 197, 94, 0.12); }
+
+        @keyframes updateBlinkPulse {
+            0%, 100% { background: #c62828; box-shadow: 0 0 0 0 rgba(239, 83, 80, 0.7); }
+            50% { background: #ff5252; box-shadow: 0 0 16px 3px rgba(255, 82, 82, 0.85); }
+        }
+        .update-btn-blinking {
+            animation: updateBlinkPulse 1.1s infinite ease-in-out !important;
+            border-color: #ff8a80 !important;
+            color: #ffffff !important;
+            font-weight: 700 !important;
+        }
+        .guide-warn-banner {
+            background: rgba(198, 40, 40, 0.22); border: 1px solid #ef5350;
+            color: #ffcdd2; border-radius: 10px; padding: 10px 12px; font-size: 0.8rem; line-height: 1.4;
+        }
+        .guide-block-item {
+            background: #101923; border: 1px solid #243447; border-radius: 10px;
+            padding: 10px 12px; font-size: 0.8rem; color: #dce6f2; line-height: 1.45; white-space: pre-line;
+        }
+        .qr-box { background: #fff; padding: 12px; border-radius: 12px; color: #0e1621; text-align: center; }
+    </style>
 </head>
 <body>
-<div id="pull-refresh-indicator">🔄 Потягніть, щоб оновити...</div>
-<div id="menu-overlay" class="menu-overlay"></div>
-<div id="top-watermark" class="top-mini-watermark">Stasan Habla Mobile</div>
-
-<div class="app-shell">
-  <!-- Welcome Screen (QR / First Entry) -->
-  <section id="welcome-screen" class="card-panel">
-    <h1 id="welcome-title">Habla Mobile</h1>
-    <p id="welcome-subtitle" style="margin-top:6px;color:#9eb3c7;font-size:14px;"></p>
-
-    <label style="display:block;margin-top:12px;font-size:13px;color:#9eb3c7;">
-      <span id="nickname-label"></span>
-      <input id="nickname-input" type="text" placeholder="Nickname..." style="width:100%;margin-top:6px;padding:11px 12px;border-radius:10px;background:#0e1621;color:#fff;border:1px solid #334b63;">
-    </label>
-
-    <button id="btn-install-android" class="btn" type="button"></button>
-    <button id="btn-continue-browser" class="btn btn-secondary" type="button"></button>
-    <button id="btn-open-guide-welcome" class="btn btn-secondary" type="button"></button>
-
-    <div id="iphone-home-tip" class="note-box"></div>
-    <div id="perm-status-box" class="warn-box"></div>
-    <button id="btn-check-permissions" class="btn btn-secondary" type="button"></button>
-  </section>
-
-  <!-- Main Workspace -->
-  <main id="main-workspace" style="display:none;">
-    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px;">
-      <div>
-        <strong id="active-user-label"></strong>
-        <span id="active-lang-badge" style="font-size:12px;color:#8fa3b8;margin-left:6px;"></span>
-      </div>
-      <div style="display:flex;gap:6px;">
-        <button id="btn-open-guide-main" class="btn btn-secondary" style="width:auto;margin:0;padding:8px 12px;font-size:13px;" type="button"></button>
-        <button id="btn-toggle-settings" class="btn btn-secondary" style="width:auto;margin:0;padding:8px 12px;font-size:13px;" type="button">⚙️</button>
-      </div>
-    </div>
-
-    <!-- Settings Panel with Blinking Update Button -->
-    <div id="settings-panel" class="card-panel" style="display:none;">
-      <h3 id="settings-heading" style="margin-bottom:8px;"></h3>
-      <label style="font-size:13px;color:#9eb3c7;">
-        <span id="lang-select-label"></span>
-        <select id="lang-select" style="width:100%;margin-top:6px;padding:10px;border-radius:10px;background:#0e1621;color:#fff;border:1px solid #334b63;">
-          <option value="Ukrainian">Українська (UA)</option>
-          <option value="English">English (EN)</option>
-          <option value="Spanish">Español (ES)</option>
-          <option value="German">Deutsch (DE)</option>
-          <option value="French">Français (FR)</option>
-        </select>
-      </label>
-      <button id="btn-update-app" class="btn" type="button"></button>
-    </div>
-
-    <!-- Direct Contact & Group Chat Controls -->
-    <div class="card-panel">
-      <div style="display:flex;gap:8px;">
-        <input id="direct-recipient-input" type="text" placeholder="Нікнейм співрозмовника..." style="flex:1;padding:10px 12px;border-radius:10px;background:#0e1621;color:#fff;border:1px solid #334b63;">
-        <button id="btn-select-direct" class="btn btn-secondary" style="width:auto;margin:0;padding:10px 14px;" type="button">OK</button>
-      </div>
-
-      <div style="margin-top:12px;padding-top:12px;border-top:1px solid #243447;">
-        <div id="group-section-title" style="font-size:13px;font-weight:600;color:#b8cbe0;margin-bottom:6px;"></div>
-        <div style="display:flex;gap:8px;">
-          <input id="group-name-input" type="text" placeholder="Назва групи..." style="flex:1;padding:10px 12px;border-radius:10px;background:#0e1621;color:#fff;border:1px solid #334b63;">
-          <button id="btn-create-group" class="btn" style="width:auto;margin:0;padding:10px 14px;" type="button">+</button>
+<div class="app-container">
+    <div class="top-header">
+        <div>
+            <span class="header-title" id="active-recipient-title">Habla Mobile</span>
+            <span class="group-header-langs" id="active-group-langs-bar"></span>
         </div>
-        <div id="groups-list" style="margin-top:8px;"></div>
-        <div id="group-invite-box" class="note-box" style="display:none;"></div>
-      </div>
+        <div class="header-status">
+            <span class="status-dot"></span>
+            <span id="current-user-label">Гість</span>
+        </div>
     </div>
 
-    <div id="speaker-indicator" class="speaker-banner"></div>
-    <div id="messages-stack" class="messages-stack"></div>
-  </main>
+    <div class="main-screen">
+        <div class="messages-stack-wrapper" id="messages-stack"></div>
+        <button id="habla-btn" class="habla-circle-btn" type="button">Habla</button>
+    </div>
+
+    <div class="screen-overlay" id="contacts-screen">
+        <div class="contacts-section-card">
+            <div class="saved-contacts-header">
+                <div class="saved-contacts-title">Контакти</div>
+            </div>
+            <div class="contacts-grid" id="contacts-grid-container"></div>
+        </div>
+        <div class="groups-section-card">
+            <div class="saved-contacts-header">
+                <div class="saved-contacts-title" id="label-multilang-groups">Багатомовні групи</div>
+            </div>
+            <div class="groups-grid" id="groups-grid-container"></div>
+        </div>
+    </div>
+
+    <div class="screen-overlay" id="qr-screen">
+        <div class="settings-card">
+            <div class="settings-label">Посилання на додаток / групу</div>
+            <div class="qr-box" id="qr-link-display"></div>
+            <button id="copy-invite-link-btn" class="modal-btn-save" type="button">Копіювати посилання</button>
+        </div>
+    </div>
+
+    <div class="screen-overlay" id="settings-screen">
+        <div class="settings-card">
+            <div class="settings-label">Нікнейм</div>
+            <input type="text" id="settings-username-input" class="add-modal-input" placeholder="Ваш нікнейм">
+            <div class="settings-label">Мова інтерфейсу та перекладу</div>
+            <select id="interface-lang-select" class="settings-select">
+                <option value="Ukrainian">Українська (UA)</option>
+                <option value="English">English (EN)</option>
+                <option value="Spanish">Español (ES)</option>
+                <option value="German">Deutsch (DE)</option>
+                <option value="French">Français (FR)</option>
+            </select>
+            <button id="save-settings-btn" class="modal-btn-save" type="button">Зберегти налаштування</button>
+            <button id="update-app-btn" class="modal-btn-save" type="button">Оновити додаток</button>
+            <button id="open-guide-from-settings-btn" class="modal-btn-save modal-btn-cancel" type="button">Інструкція користувача</button>
+        </div>
+    </div>
+
+    <div class="test-text-box" id="test-text-box">
+        <input type="text" id="test-text-input" class="test-text-input" placeholder="Введіть повідомлення...">
+        <button id="test-text-send-btn" class="test-text-send-btn" type="button">Надіслати</button>
+    </div>
+
+    <div class="bottom-nav">
+        <div class="nav-item active" id="nav-home"><span class="nav-icon">🏠</span><span>Головна</span></div>
+        <div class="nav-item" id="nav-contacts"><span class="nav-icon">👥</span><span>Контакти</span><span class="unread-badge" id="nav-contacts-badge" style="display:none;">0</span></div>
+        <div class="nav-item" id="nav-text"><span class="nav-icon">⌨️</span><span>Текст</span></div>
+        <div class="nav-item" id="nav-qr"><span class="nav-icon">📱</span><span>QR</span></div>
+        <div class="nav-item" id="nav-settings"><span class="nav-icon">⚙️</span><span>Налаштування</span></div>
+    </div>
 </div>
 
-<div id="habla-bottom-bar" class="habla-bottom-bar" style="display:none;">
-  <button id="habla-action-btn" class="habla-mic-btn" type="button">Habla</button>
+<div id="welcome-screen-overlay">
+    <div class="welcome-panel-card">
+        <div class="welcome-logo-badge"><img src="/icon.png" alt="Habla"></div>
+        <div style="text-align:center;">
+            <div style="font-size:1.3rem;font-weight:700;color:#f5f5f5;">Ласкаво просимо до Habla!</div>
+            <div style="font-size:0.84rem;color:#89a1b2;margin-top:4px;">Миттєвий голосовий та текстовий переклад у реальному часі</div>
+        </div>
+        <button id="ws-install-android-btn" class="welcome-btn-primary" type="button">📱 Встановити для Android</button>
+        <button id="ws-continue-browser-btn" class="welcome-btn-secondary" type="button">🌐 Продовжити у веб-переглядачі</button>
+        <button id="ws-open-guide-btn" class="welcome-btn-secondary" type="button">📖 Інструкція користувача</button>
+        <div class="welcome-tip-box">
+            💡 Для iPhone / Safari: додайте сторінку на екран «Додому» (Поділитися → На екран «Додому»), щоб коректно працювали push-сповіщення та мікрофон.
+        </div>
+        <div class="welcome-perms-row">
+            <span class="perm-pill" id="pill-mic">🎤 Мікрофон</span>
+            <span class="perm-pill" id="pill-audio">🔊 Звук</span>
+            <span class="perm-pill" id="pill-notif">🔔 Сповіщення</span>
+        </div>
+        <button id="ws-check-perms-btn" class="welcome-btn-secondary" style="padding:9px 12px;font-size:0.82rem;" type="button">Перевірити дозволи</button>
+    </div>
 </div>
 
-<!-- User Manual Modal -->
-<div id="guide-modal" class="modal-backdrop">
-  <div class="modal-box">
-    <h2 id="guide-modal-title"></h2>
-    <div id="guide-modal-body" class="guide-body"></div>
-    <button id="btn-close-guide" class="btn" type="button"></button>
-  </div>
+<div id="welcome-login-modal">
+    <div class="add-modal-card">
+        <div style="font-weight:700;font-size:1.05rem;">Введіть ваш нікнейм</div>
+        <input type="text" id="welcome-username-input" class="add-modal-input" placeholder="Наприклад: Stasan">
+        <button id="welcome-save-btn" class="modal-btn-save" type="button">Продовжити</button>
+    </div>
 </div>
 
-<!-- Push Reminder Modal -->
-<div id="push-reminder-modal" class="modal-backdrop">
-  <div class="modal-box">
-    <h3 id="push-modal-title"></h3>
-    <p id="push-modal-text" style="margin-top:8px;font-size:14px;line-height:1.45;"></p>
-    <button id="btn-enable-push" class="btn" type="button"></button>
-    <button id="btn-close-push" class="btn btn-secondary" type="button"></button>
-  </div>
+<div id="create-group-modal">
+    <div class="add-modal-card">
+        <div style="font-weight:700;font-size:1.05rem;">Створити групу</div>
+        <input type="text" id="create-group-name-input" class="add-modal-input" placeholder="Назва групи...">
+        <div style="display:flex;gap:10px;width:100%;">
+            <button id="cancel-create-group-btn" class="modal-action-btn modal-btn-cancel" type="button">Скасувати</button>
+            <button id="confirm-create-group-btn" class="modal-action-btn modal-btn-confirm" type="button">Створити</button>
+        </div>
+    </div>
 </div>
 
-<!-- PWA Install Modal -->
-<div id="pwa-install-modal" class="modal-backdrop">
-  <div class="modal-box">
-    <h3 id="pwa-modal-title"></h3>
-    <p id="pwa-modal-text" style="margin-top:8px;font-size:14px;line-height:1.45;"></p>
-    <button id="btn-close-pwa" class="btn" type="button"></button>
-  </div>
+<div id="guide-screen-modal">
+    <div class="guide-modal-card">
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+            <span style="font-weight:700;font-size:1.05rem;">Інструкція користувача</span>
+            <button id="close-guide-modal-btn" style="background:none;border:none;color:#fff;font-size:1.1rem;cursor:pointer;" type="button">✕</button>
+        </div>
+        <div class="guide-warn-banner" id="guide-warn-text"></div>
+        <div class="guide-block-item" id="guide-steps-text"></div>
+        <button id="guide-understood-btn" class="modal-btn-save" type="button">Зрозуміло</button>
+    </div>
 </div>
 
 <script>
-const APP_VERSION = '2026.12.14.2';
-const STORAGE_KEY_MSGS = 'habla_messages_v2';
-const THREE_DAYS_MS = 3 * 24 * 60 * 60 * 1000;
-const MAX_VISIBLE_CARDS = 7;
-
-const LOCALE_MAP = {
-  uk: 'Ukrainian',
-  en: 'English',
-  es: 'Spanish',
-  de: 'German',
-  fr: 'French'
-};
-
-const I18N = {
-  Ukrainian: {
-    subtitle: 'Миттєвий голосовий і текстовий переклад у чатах та групах.',
-    nicknameLabel: 'Ваш нікнейм:',
-    installAndroid: 'Встановити для Android',
-    continueBrowser: 'Продовжити у веб-переглядачі',
-    guideBtn: 'Інструкція',
-    iphoneTip: 'На iPhone push-сповіщення працюють лише після додавання на екран «Додому» (кнопка «Поділитися» → «На екран «Додому»»).',
-    checkPerms: 'Перевірити дозволи (мікрофон, звук, сповіщення)',
-    settingsHeading: 'Налаштування',
-    langLabel: 'Мова інтерфейсу та перекладу:',
-    updateBtn: 'Оновлення програми',
-    groupSection: 'Групові чати та запрошення учасників',
-    close: 'Закрити',
-    pushTitle: 'Увімкніть сповіщення',
-    pushText: 'Без дозволу на сповіщення, мікрофон та звук/динаміки додаток не зможе повноцінно працювати.',
-    enablePush: 'Дозволити зараз',
-    pwaTitle: 'Встановлення додатка',
-    pwaText: 'Для Android натисніть «Встановити для Android». На iPhone у Safari натисніть «Поділитися» → «На екран «Додому»».',
-    speakingPrefix: 'Зараз говорить',
-    guideTitle: 'Інструкція користувача Habla Mobile',
-    guideContent: `⚠️ УВАГА: Якщо ви не надасте всі необхідні дозволи (мікрофон, звук/динаміки та сповіщення), програма працювати не буде!
-
-1. Встановлення та вхід
-• Відкрийте додаток за QR-кодом або посиланням. Мова визначається автоматично за налаштуваннями пристрою.
-• Натисніть «Встановити для Android» або «Продовжити у веб-переглядачі» (на iPhone для push-сповіщень додайте сторінку на екран «Додому»).
-
-2. Спілкування 1-на-1 та додавання людей
-• Введіть нікнейм співрозмовника та натисніть OK, а потім утримуйте/натискайте кнопку Habla для запису голосу.
-• Якщо під час діалогу пише інший співрозмовник, повідомлення групуються з червоним лічильником непрочитаних і не заважають поточній розмові.
-
-3. Груповий чат та додавання учасників
-• Створіть групу зі своєю назвою та поділіться посиланням-запрошенням, щоб приєднати інших учасників.
-• У групах видно, хто зараз говорить, а повідомлення ставляться в чергу на сервері, щоб нічого не загубилося.
-
-4. Ліміт карток та автоочищення (3 дні)
-• На екрані відображається до 7 активних карток; давніші плавно прибираються при появі нових.
-• Уся історія повідомлень зберігається 3 дні, після чого повністю й автоматично очищається.`
-  },
-  English: {
-    subtitle: 'Instant voice and text translation for 1-on-1 and group chats.',
-    nicknameLabel: 'Your nickname:',
-    installAndroid: 'Install for Android',
-    continueBrowser: 'Continue in Web Browser',
-    guideBtn: 'User Guide',
-    iphoneTip: 'On iPhone, push notifications work only after adding to Home Screen (Share → Add to Home Screen).',
-    checkPerms: 'Check Permissions (Mic, Audio, Notifications)',
-    settingsHeading: 'Settings',
-    langLabel: 'Interface & translation language:',
-    updateBtn: 'Update App',
-    groupSection: 'Group Chats & Member Invites',
-    close: 'Close',
-    pushTitle: 'Enable Notifications',
-    pushText: 'Without microphone, speaker/audio, and notification permissions, the app will not work properly.',
-    enablePush: 'Allow Now',
-    pwaTitle: 'Install App',
-    pwaText: 'On Android, tap "Install for Android". On iPhone in Safari, tap Share → Add to Home Screen.',
-    speakingPrefix: 'Currently speaking',
-    guideTitle: 'Habla Mobile User Guide',
-    guideContent: `⚠️ WARNING: If you do not grant all required permissions (microphone, speaker/audio, and notifications), the app will not work!
-
-1. Installation & Sign-In
-• Open via QR code or invite link. Device language is detected automatically.
-• Tap "Install for Android" or "Continue in Web Browser" (on iPhone, add to Home Screen for push notifications).
-
-2. 1-on-1 Chat & Adding Contacts
-• Enter a contact nickname and tap OK, then press Habla to speak or reply.
-• Incoming messages from other senders show unread badges without interrupting your current chat.
-
-3. Group Chat & Adding Members
-• Create a group with your custom name and share the invite link to add members.
-• Group chats indicate who is currently speaking and queue messages on the server so nothing is lost.
-
-4. Card Limit & Auto-Cleanup (3 Days)
-• Up to 7 active cards are displayed at a time as new messages arrive.
-• All message history is kept for 3 days and then automatically and completely cleared.`
-  },
-  Spanish: {
-    subtitle: 'Traducción instantánea de voz y texto para chats y grupos.',
-    nicknameLabel: 'Tu apodo:',
-    installAndroid: 'Instalar para Android',
-    continueBrowser: 'Continuar en el navegador web',
-    guideBtn: 'Guía',
-    iphoneTip: 'En iPhone, las notificaciones push solo funcionan tras añadir a la pantalla de inicio (Compartir → Añadir a pantalla de inicio).',
-    checkPerms: 'Comprobar permisos (micrófono, audio, notificaciones)',
-    settingsHeading: 'Ajustes',
-    langLabel: 'Idioma de interfaz y traducción:',
-    updateBtn: 'Actualizar aplicación',
-    groupSection: 'Chats grupales e invitaciones',
-    close: 'Cerrar',
-    pushTitle: 'Activar notificaciones',
-    pushText: 'Sin permisos de micrófono, altavoz/audio y notificaciones, la aplicación no funcionará.',
-    enablePush: 'Permitir ahora',
-    pwaTitle: 'Instalar aplicación',
-    pwaText: 'En Android, pulsa «Instalar para Android». En iPhone en Safari, pulsa Compartir → Añadir a pantalla de inicio.',
-    speakingPrefix: 'Hablando ahora',
-    guideTitle: 'Guía de usuario de Habla Mobile',
-    guideContent: `⚠️ ATENCIÓN: Si no concedes todos los permisos necesarios (micrófono, altavoz/audio y notificaciones), la aplicación no funcionará.
-
-1. Instalación y acceso
-• Entra mediante código QR o enlace. El idioma del dispositivo se detecta automáticamente.
-• Pulsa «Instalar para Android» o «Continuar en el navegador web» (en iPhone, añade a la pantalla de inicio para notificaciones push).
-
-2. Chat 1 a 1 y añadir contactos
-• Escribe el apodo del contacto, pulsa OK y usa Habla para hablar o responder.
-• Los mensajes de otros remitentes muestran contador de no leídos sin interrumpir tu chat actual.
-
-3. Chat grupal y añadir participantes
-• Crea un grupo con nombre propio y comparte el enlace de invitación para añadir miembros.
-• En los grupos se indica quién está hablando y el servidor pone los mensajes en cola.
-
-4. Límite de tarjetas y limpieza automática (3 días)
-• Se muestran hasta 7 tarjetas activas a la vez.
-• Todo el historial se guarda durante 3 días y luego se borra automática y completamente.`
-  },
-  German: {
-    subtitle: 'Sofortige Sprach- und Textübersetzung für Einzel- und Gruppenchats.',
-    nicknameLabel: 'Dein Spitzname:',
-    installAndroid: 'Für Android installieren',
-    continueBrowser: 'Im Webbrowser fortfahren',
-    guideBtn: 'Anleitung',
-    iphoneTip: 'Auf dem iPhone funktionieren Push-Mitteilungen erst nach dem Hinzufügen zum Home-Bildschirm (Teilen → Zum Home-Bildschirm).',
-    checkPerms: 'Berechtigungen prüfen (Mikrofon, Ton, Mitteilungen)',
-    settingsHeading: 'Einstellungen',
-    langLabel: 'Sprache für Oberfläche & Übersetzung:',
-    updateBtn: 'App aktualisieren',
-    groupSection: 'Gruppenchats & Einladungen',
-    close: 'Schließen',
-    pushTitle: 'Mitteilungen aktivieren',
-    pushText: 'Ohne Berechtigungen für Mikrofon, Lautsprecher/Audio und Mitteilungen funktioniert die App nicht.',
-    enablePush: 'Jetzt erlauben',
-    pwaTitle: 'App installieren',
-    pwaText: 'Auf Android „Für Android installieren“ antippen. Auf dem iPhone in Safari: Teilen → Zum Home-Bildschirm.',
-    speakingPrefix: 'Spricht gerade',
-    guideTitle: 'Habla Mobile Bedienungsanleitung',
-    guideContent: `⚠️ ACHTUNG: Wenn Sie nicht alle erforderlichen Berechtigungen (Mikrofon, Lautsprecher/Audio und Mitteilungen) erteilen, funktioniert die App nicht!
-
-1. Installation & Anmeldung
-• Per QR-Code oder Einladungslink öffnen. Die Gerätesprache wird automatisch erkannt.
-• „Für Android installieren“ oder „Im Webbrowser fortfahren“ wählen (auf dem iPhone für Push-Mitteilungen zum Home-Bildschirm hinzufügen).
-
-2. Einzelchat & Kontakte
-• Spitznamen eingeben, OK drücken und mit Habla sprechen oder antworten.
-• Neue Nachrichten anderer Absender zeigen Ungelesen-Zähler, ohne den aktuellen Chat zu stören.
-
-3. Gruppenchat & Mitglieder
-• Gruppe mit eigenem Namen erstellen und Einladungslink teilen, um Mitglieder hinzuzufügen.
-• Gruppen zeigen, wer spricht, und stellen Nachrichten serverseitig in eine Warteschlange.
-
-4. Kartenlimit & automatische Löschung (3 Tage)
-• Es werden bis zu 7 aktive Karten gleichzeitig angezeigt.
-• Der gesamte Verlauf bleibt 3 Tage gespeichert und wird danach automatisch gelöscht.`
-  },
-  French: {
-    subtitle: 'Traduction vocale et textuelle instantanée pour chats privés et groupes.',
-    nicknameLabel: 'Votre pseudo :',
-    installAndroid: 'Installer pour Android',
-    continueBrowser: 'Continuer dans le navigateur web',
-    guideBtn: 'Guide',
-    iphoneTip: 'Sur iPhone, les notifications push fonctionnent uniquement après l’ajout à l’écran d’accueil (Partager → Sur l’écran d’accueil).',
-    checkPerms: 'Vérifier les autorisations (micro, audio, notifications)',
-    settingsHeading: 'Paramètres',
-    langLabel: 'Langue de l’interface et de la traduction :',
-    updateBtn: 'Mettre à jour l’application',
-    groupSection: 'Discussions de groupe et invitations',
-    close: 'Fermer',
-    pushTitle: 'Activer les notifications',
-    pushText: 'Sans les autorisations micro, haut-parleur/audio et notifications, l’application ne fonctionnera pas.',
-    enablePush: 'Autoriser maintenant',
-    pwaTitle: 'Installer l’application',
-    pwaText: 'Sur Android, touchez « Installer pour Android ». Sur iPhone dans Safari : Partager → Sur l’écran d’accueil.',
-    speakingPrefix: 'Parle actuellement',
-    guideTitle: 'Guide d’utilisation Habla Mobile',
-    guideContent: `⚠️ ATTENTION : Si vous n’accordez pas toutes les autorisations requises (microphone, haut-parleur/audio et notifications), l’application ne fonctionnera pas !
-
-1. Installation et connexion
-• Ouvrez via le QR code ou le lien d’invitation. La langue de l’appareil est détectée automatiquement.
-• Touchez « Installer pour Android » ou « Continuer dans le navigateur web » (sur iPhone, ajoutez à l’écran d’accueil pour les notifications push).
-
-2. Chat privé et contacts
-• Saisissez un pseudo, appuyez sur OK et utilisez Habla pour parler ou répondre.
-• Les messages d’autres expéditeurs affichent un compteur sans interrompre votre conversation.
-
-3. Groupe et ajout de membres
-• Créez un groupe avec votre nom et partagez le lien d’invitation pour ajouter des membres.
-• Les groupes indiquent qui parle et mettent les messages en file d’attente côté serveur.
-
-4. Limite de cartes et nettoyage automatique (3 jours)
-• Jusqu’à 7 cartes actives sont affichées simultanément.
-• L’historique complet est conservé 3 jours, puis effacé automatiquement et définitivement.`
-  }
-};
-
-function detectDeviceLanguage() {
-  const code = (navigator.language || 'uk').slice(0, 2).toLowerCase();
-  return LOCALE_MAP[code] || 'Ukrainian';
-}
-
 const socket = io();
-let currentLang = localStorage.getItem('habla_lang') || detectDeviceLanguage();
+const MAX_HISTORY_CARDS = 50;
+const THREE_DAYS_MS = 3 * 24 * 60 * 60 * 1000;
+const WELCOME_SEEN_KEY = 'habla_welcome_v4_seen';
+
 let username = (localStorage.getItem('habla_username') || '').trim();
-let selectedTarget = null; // { id, name, isGroup }
-let groupsList = [];
-let messagesStore = [];
-let permState = { mic: false, audio: false, notif: ('Notification' in window && Notification.permission === 'granted') };
-let deferredInstallPrompt = null;
+let currentRecipient = null;
+let selectedGroupId = null;
+let serverGroups = [];
+let contactsList = JSON.parse(localStorage.getItem('habla_contacts') || '[]');
+let unreadCounts = {};
+let displayedMessages = [];
 let mediaRecorder = null;
 let audioChunks = [];
 let isRecording = false;
-let updateAvailable = false;
+let deferredPrompt = null;
+let permStatus = { mic: false, audio: false, notif: ('Notification' in window && Notification.permission === 'granted') };
 
-function loadAndPruneMessages() {
-  const now = Date.now();
-  try {
-    const raw = JSON.parse(localStorage.getItem(STORAGE_KEY_MSGS) || '[]');
-    messagesStore = Array.isArray(raw) ? raw.filter((m) => now - (m.timestamp || 0) <= THREE_DAYS_MS) : [];
-    localStorage.setItem(STORAGE_KEY_MSGS, JSON.stringify(messagesStore));
-  } catch (e) {
-    messagesStore = [];
+const interfaceLangSelect = document.getElementById('interface-lang-select');
+const savedLang = localStorage.getItem('habla_lang') || 'Ukrainian';
+interfaceLangSelect.value = savedLang;
+
+const GUIDE_BY_LANG = {
+  Ukrainian: {
+    warn: "⚠️ УВАГА: Надайте дозволи на мікрофон, звук/динаміки та сповіщення — без них додаток не зможе працювати!",
+    body: `1. Встановлення та дозволи
+• Відкрийте за QR-кодом або посиланням. Натисніть «Встановити для Android» або «Продовжити у веб-переглядачі».
+• Для iPhone додайте сторінку на екран «Додому» (Поділитися → На екран «Додому»), щоб коректно працювали push-сповіщення.
+
+2. Особистий чат та контакти
+• Додайте контакти у вкладці «Контакти» та оберіть співрозмовника.
+• Натисніть або утримуйте круглу кнопку Habla для голосу або скористайтеся кнопкою «Текст».
+• Якщо пише інший співрозмовник, вгорі з'являється червоний лічильник непрочитаних, не перебиваючи поточний чат.
+
+3. Багатомовний груповий чат
+• Натисніть «Створити групу», задайте свою назву та поділіться посиланням із учасниками з різних країн.
+• Кожен говорить своєю мовою (UA, ES, DE, EN, FR) і отримує переклад у реальному часі.
+
+4. Історія повідомлень (до 50 карток та 3 дні)
+• На екрані відображається до 50 останніх повідомлень із плавною прокруткою.
+• Історія автоматично очищається кожні 3 дні.`
+  },
+  English: {
+    warn: "⚠️ IMPORTANT: Allow microphone, speaker/audio, and notifications — without these permissions the app will not work!",
+    body: `1. Installation & Permissions
+• Open via QR code or link. Tap "Install for Android" or "Continue in Web Browser".
+• On iPhone, add to Home Screen (Share → Add to Home Screen) so push notifications work properly.
+
+2. 1-on-1 Chat & Contacts
+• Add contacts in the Contacts tab and tap a contact to chat.
+• Tap or hold the Habla circle button for voice or use the Text tab.
+• If another person writes, an unread badge appears without interrupting your active chat.
+
+3. Multilingual Group Chat
+• Tap "Create group", enter your custom name, and invite members from other countries.
+• Everyone speaks in their own language (UA, ES, DE, EN, FR) and receives real-time translation.
+
+4. History Limit (Up to 50 Cards & 3 Days)
+• Up to 50 recent messages are shown with smooth scrolling.
+• History is automatically cleared every 3 days.`
+  },
+  Spanish: {
+    warn: "⚠️ IMPORTANTE: Debes permitir micrófono, altavoz y notificaciones; sin estos permisos la app no funcionará.",
+    body: `1. Instalación y permisos
+• Abre mediante QR o enlace. Pulsa «Instalar para Android» o «Continuar en el navegador web».
+• En iPhone, añade a pantalla de inicio (Compartir → Añadir a pantalla de inicio) para notificaciones push.
+
+2. Chat individual y contactos
+• Añade contactos en Contactos y selecciona con quién hablar.
+• Pulsa o mantén el botón Habla para voz o usa Texto.
+• Si escribe otra persona, verás el contador de no leídos sin interrumpir tu chat actual.
+
+3. Chat grupal multilingüe
+• Crea un grupo con nombre personalizado e invita a miembros de otros países.
+• Cada uno habla en su idioma (UA, ES, DE, EN, FR) y recibe traducción en tiempo real.
+
+4. Historial de 3 días (hasta 50 mensajes)
+• Se muestran hasta 50 mensajes recientes con desplazamiento fluido.
+• Todo el historial se elimina automáticamente cada 3 días.`
+  },
+  German: {
+    warn: "⚠️ WICHTIG: Erlauben Sie Mikrofon, Audio/Lautsprecher und Mitteilungen — ohne diese Berechtigungen funktioniert die App nicht!",
+    body: `1. Installation & Berechtigungen
+• Per QR-Code oder Link öffnen. „Für Android installieren“ oder „Im Webbrowser fortfahren“ wählen.
+• Auf dem iPhone zum Home-Bildschirm hinzufügen (Teilen → Zum Home-Bildschirm) für Push-Mitteilungen.
+
+2. Einzelchat & Kontakte
+• Kontakte hinzufügen und Gesprächspartner auswählen.
+• Habla-Kreis für Sprache nutzen oder den Tab Text verwenden.
+• Bei Nachrichten anderer Absender erscheint ein Zähler, ohne den aktiven Chat zu stören.
+
+3. Mehrsprachiger Gruppenchat
+• Gruppe mit eigenem Namen erstellen und Mitglieder aus anderen Ländern einladen.
+• Alle sprechen in ihrer Sprache (UA, ES, DE, EN, FR) und erhalten Echtzeit-Übersetzung.
+
+4. Verlauf (bis zu 50 Karten & 3 Tage)
+• Bis zu 50 aktuelle Nachrichten werden flüssig angezeigt.
+• Der Verlauf wird alle 3 Tage automatisch gelöscht.`
+  },
+  French: {
+    warn: "⚠️ IMPORTANT : Autorisez le microphone, l'audio et les notifications — sans ces autorisations l'application ne fonctionnera pas !",
+    body: `1. Installation et autorisations
+• Ouvrez via QR ou lien. Touchez « Installer pour Android » ou « Continuer dans le navigateur web ».
+• Sur iPhone, ajoutez à l'écran d'accueil (Partager → Sur l'écran d'accueil) pour les notifications push.
+
+2. Chat privé et contacts
+• Ajoutez des contacts et sélectionnez un destinataire.
+• Utilisez le bouton Habla pour la voix ou l'onglet Texte.
+• En cas de message d'un tiers, un badge indique les non-lus sans interrompre le chat.
+
+3. Groupe multilingue
+• Créez un groupe avec un nom personnalisé et invitez des membres d'autres pays.
+• Chacun parle dans sa langue (UA, ES, DE, EN, FR) et reçoit la traduction en temps réel.
+
+4. Historique (jusqu'à 50 cartes & 3 jours)
+• Jusqu'à 50 messages récents s'affichent avec défilement fluide.
+• L'historique est effacé automatiquement tous les 3 jours.`
+  }
+};
+
+function escapeHtml(str) {
+  return String(str || '').replace(/[&<>"']/g, (m) => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+  }[m]));
+}
+
+function updateUserUI() {
+  document.getElementById('current-user-label').textContent = username || 'Гість';
+  document.getElementById('settings-username-input').value = username || '';
+  updateInviteBox();
+}
+
+function updateInviteBox() {
+  const box = document.getElementById('qr-link-display');
+  if (!box) return;
+  const baseUrl = window.location.origin + window.location.pathname;
+  const inviteUrl = selectedGroupId
+    ? `${baseUrl}?group=${encodeURIComponent(selectedGroupId)}`
+    : `${baseUrl}?to=${encodeURIComponent(username || '')}`;
+  box.innerHTML = `<div style="font-size:0.75rem;color:#555;margin-bottom:6px;">${selectedGroupId ? 'Запрошення до групи:' : 'Посилання Habla:'}</div><div style="font-size:0.82rem;word-break:break-all;font-weight:600;">${escapeHtml(inviteUrl)}</div>`;
+}
+
+document.getElementById('copy-invite-link-btn').addEventListener('click', () => {
+  const baseUrl = window.location.origin + window.location.pathname;
+  const inviteUrl = selectedGroupId
+    ? `${baseUrl}?group=${encodeURIComponent(selectedGroupId)}`
+    : `${baseUrl}?to=${encodeURIComponent(username || '')}`;
+  navigator.clipboard?.writeText(inviteUrl).catch(() => {});
+});
+
+function closeAllScreens() {
+  document.querySelectorAll('.screen-overlay').forEach((s) => s.classList.remove('active'));
+  document.getElementById('test-text-box').classList.remove('active');
+}
+
+function setActiveNav(el) {
+  document.querySelectorAll('.nav-item').forEach((n) => n.classList.remove('active'));
+  if (el) el.classList.add('active');
+}
+
+document.getElementById('nav-home').addEventListener('click', () => {
+  closeAllScreens();
+  setActiveNav(document.getElementById('nav-home'));
+});
+
+document.getElementById('nav-contacts').addEventListener('click', () => {
+  closeAllScreens();
+  document.getElementById('contacts-screen').classList.add('active');
+  setActiveNav(document.getElementById('nav-contacts'));
+  renderContactsGrid();
+  renderGroupsGrid();
+});
+
+document.getElementById('nav-text').addEventListener('click', () => {
+  document.getElementById('test-text-box').classList.toggle('active');
+  document.getElementById('test-text-input').focus();
+});
+
+document.getElementById('nav-qr').addEventListener('click', () => {
+  closeAllScreens();
+  updateInviteBox();
+  document.getElementById('qr-screen').classList.add('active');
+  setActiveNav(document.getElementById('nav-qr'));
+});
+
+document.getElementById('nav-settings').addEventListener('click', () => {
+  closeAllScreens();
+  document.getElementById('settings-screen').classList.add('active');
+  setActiveNav(document.getElementById('nav-settings'));
+});
+
+function selectDirectContact(name) {
+  selectedGroupId = null;
+  currentRecipient = name;
+  unreadCounts[name] = 0;
+  updateBadges();
+  document.getElementById('active-recipient-title').textContent = name;
+  document.getElementById('active-group-langs-bar').innerHTML = '';
+  renderContactsGrid();
+  renderGroupsGrid();
+  updateInviteBox();
+}
+
+function selectGroupTarget(grp) {
+  selectedGroupId = grp.id;
+  currentRecipient = grp.id;
+  unreadCounts[grp.id] = 0;
+  updateBadges();
+  document.getElementById('active-recipient-title').textContent = grp.name;
+  const langChips = Array.isArray(grp.langs) && grp.langs.length
+    ? grp.langs.map((l) => `<span class="group-lang-chip">${escapeHtml(l.slice(0, 2).toUpperCase())}</span>`).join('')
+    : '';
+  document.getElementById('active-group-langs-bar').innerHTML = langChips;
+  renderContactsGrid();
+  renderGroupsGrid();
+  updateInviteBox();
+}
+
+function updateBadges() {
+  const totalUnread = Object.values(unreadCounts).reduce((a, b) => a + (b || 0), 0);
+  const badge = document.getElementById('nav-contacts-badge');
+  if (badge) {
+    badge.textContent = String(totalUnread);
+    badge.style.display = totalUnread > 0 ? 'inline-flex' : 'none';
   }
 }
 
-function saveMessages() {
-  localStorage.setItem(STORAGE_KEY_MSGS, JSON.stringify(messagesStore));
-}
+function renderContactsGrid() {
+  const grid = document.getElementById('contacts-grid-container');
+  if (!grid) return;
+  grid.innerHTML = '';
 
-function setUpdateBlinkState(isBlinking) {
-  updateAvailable = !!isBlinking;
-  const btn = document.getElementById('btn-update-app');
-  if (btn) {
-    btn.classList.toggle('btn-update-blinking', updateAvailable);
-  }
-}
-
-function renderMessagesStack() {
-  loadAndPruneMessages();
-  const stackEl = document.getElementById('messages-stack');
-  if (!stackEl) return;
-  stackEl.innerHTML = '';
-
-  const grouped = new Map();
-  for (const msg of messagesStore) {
-    const key = msg.groupId ? `grp:${msg.groupId}` : `dm:${msg.sender || 'Habla'}`;
-    const title = msg.groupId ? `${msg.groupName || msg.groupId} · ${msg.sender || ''}` : (msg.sender || 'Habla');
-    const prev = grouped.get(key) || {
-      key,
-      title,
-      sender: msg.sender || 'Habla',
-      groupId: msg.groupId || null,
-      groupName: msg.groupName || null,
-      unread: 0,
-      latestText: ''
-    };
-    if (!msg.read && !msg.isSent) prev.unread += 1;
-    prev.latestText = msg.text || msg.originalText || '';
-    grouped.set(key, prev);
-  }
-
-  const cards = Array.from(grouped.values()).slice(-MAX_VISIBLE_CARDS);
-  for (const item of cards) {
-    const card = document.createElement('div');
-    card.className = 'msg-card';
-    const badgeHtml = item.unread > 0 ? `<span class="badge-red">${item.unread}</span>` : '';
-    card.innerHTML = `<div><strong>${escapeHtml(item.title)}</strong>${badgeHtml}</div><div style="margin-top:4px;font-size:14px;color:#d6e2ee;">${escapeHtml(item.latestText)}</div>`;
-    card.addEventListener('click', () => {
-      messagesStore = messagesStore.map((m) => {
-        const mKey = m.groupId ? `grp:${m.groupId}` : `dm:${m.sender || 'Habla'}`;
-        return mKey === item.key ? { ...m, read: true } : m;
-      });
-      saveMessages();
-      if (item.groupId) {
-        selectTarget({ id: item.groupId, name: item.groupName || item.groupId, isGroup: true });
-      } else {
-        selectTarget({ id: item.sender, name: item.sender, isGroup: false });
+  const addItem = document.createElement('div');
+  addItem.className = 'contact-grid-item';
+  addItem.innerHTML = `<div class="add-contact-grid-circle">+</div><div class="contact-grid-name">Додати</div>`;
+  addItem.addEventListener('click', () => {
+    const name = prompt('Введіть нікнейм контакту:');
+    if (name && name.trim()) {
+      const clean = name.trim();
+      if (!contactsList.includes(clean)) {
+        contactsList.push(clean);
+        localStorage.setItem('habla_contacts', JSON.stringify(contactsList));
       }
-      renderMessagesStack();
-    });
-    stackEl.appendChild(card);
-  }
-}
+      selectDirectContact(clean);
+      closeAllScreens();
+      setActiveNav(document.getElementById('nav-home'));
+    }
+  });
+  grid.appendChild(addItem);
 
-function selectTarget(target) {
-  selectedTarget = target;
-  const hablaBtn = document.getElementById('habla-action-btn');
-  if (hablaBtn) {
-    hablaBtn.textContent = target ? `Habla · ${target.name}` : 'Habla';
-  }
-  renderGroupsList();
-}
+  contactsList.forEach((cName) => {
+    const item = document.createElement('div');
+    item.className = 'contact-grid-item';
+    const avWrap = document.createElement('div');
+    avWrap.className = 'contact-avatar-wrapper';
+    const av = document.createElement('div');
+    av.className = 'contact-grid-avatar';
+    av.style.background = '#2b5278';
+    av.textContent = cName.slice(0, 2).toUpperCase();
+    avWrap.appendChild(av);
 
-function renderGroupsList() {
-  const container = document.getElementById('groups-list');
-  if (!container) return;
-  container.innerHTML = '';
-  groupsList.forEach((grp) => {
-    const chip = document.createElement('button');
-    chip.type = 'button';
-    chip.className = 'group-chip' + (selectedTarget && selectedTarget.isGroup && selectedTarget.id === grp.id ? ' selected' : '');
-    chip.textContent = `${grp.name} (${(grp.members || []).length})`;
-    chip.addEventListener('click', () => {
-      selectTarget({ id: grp.id, name: grp.name, isGroup: true });
-      const inviteBox = document.getElementById('group-invite-box');
-      if (inviteBox) {
-        const inviteUrl = `${window.location.origin}/?group=${encodeURIComponent(grp.id)}`;
-        inviteBox.style.display = 'block';
-        inviteBox.textContent = `Invite link: ${inviteUrl}`;
-      }
+    if (unreadCounts[cName] > 0) {
+      const b = document.createElement('span');
+      b.className = 'unread-badge';
+      b.textContent = String(unreadCounts[cName]);
+      avWrap.appendChild(b);
+    }
+
+    item.appendChild(avWrap);
+    const lbl = document.createElement('div');
+    lbl.className = 'contact-grid-name';
+    lbl.textContent = cName;
+    item.appendChild(lbl);
+
+    item.addEventListener('click', () => {
+      selectDirectContact(cName);
+      closeAllScreens();
+      setActiveNav(document.getElementById('nav-home'));
     });
-    container.appendChild(chip);
+    grid.appendChild(item);
   });
 }
 
-function renderPermStatus() {
-  const box = document.getElementById('perm-status-box');
-  if (!box) return;
-  const allOk = permState.mic && permState.audio && permState.notif;
-  box.className = allOk ? 'note-box' : 'warn-box';
-  box.textContent =
-    `Mic: ${permState.mic ? 'OK' : 'OFF'} | ` +
-    `Audio: ${permState.audio ? 'OK' : 'OFF'} | ` +
-    `Notifications: ${permState.notif ? 'OK' : 'OFF'}`;
+function renderGroupsGrid() {
+  const grid = document.getElementById('groups-grid-container');
+  if (!grid) return;
+  grid.innerHTML = '';
+
+  const createCard = document.createElement('div');
+  createCard.className = 'contact-grid-item';
+  createCard.innerHTML = `<div class="add-contact-grid-circle">+</div><div class="contact-grid-name">Створити групу</div>`;
+  createCard.addEventListener('click', () => {
+    document.getElementById('create-group-name-input').value = '';
+    document.getElementById('create-group-modal').classList.add('active');
+  });
+  grid.appendChild(createCard);
+
+  serverGroups.forEach((grp) => {
+    const item = document.createElement('div');
+    item.className = 'contact-grid-item';
+    const avWrap = document.createElement('div');
+    avWrap.className = 'contact-avatar-wrapper';
+    const av = document.createElement('div');
+    av.className = 'contact-grid-avatar';
+    av.style.background = '#2b5278';
+    av.textContent = (grp.name || 'G').slice(0, 2).toUpperCase();
+    avWrap.appendChild(av);
+
+    if (unreadCounts[grp.id] > 0) {
+      const b = document.createElement('span');
+      b.className = 'unread-badge';
+      b.textContent = String(unreadCounts[grp.id]);
+      avWrap.appendChild(b);
+    }
+
+    item.appendChild(avWrap);
+    const nameEl = document.createElement('div');
+    nameEl.className = 'contact-grid-name';
+    nameEl.textContent = grp.name;
+    item.appendChild(nameEl);
+
+    const subEl = document.createElement('div');
+    subEl.className = 'group-langs-sub';
+    subEl.textContent = Array.isArray(grp.langs) && grp.langs.length
+      ? grp.langs.map((l) => l.slice(0, 2).toUpperCase()).join(' · ')
+      : 'UA · EN';
+    item.appendChild(subEl);
+
+    item.addEventListener('click', () => {
+      selectGroupTarget(grp);
+      closeAllScreens();
+      setActiveNav(document.getElementById('nav-home'));
+    });
+    grid.appendChild(item);
+  });
 }
 
-async function runPermissionsCheck() {
-  try {
-    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-    stream.getTracks().forEach((t) => t.stop());
-    permState.mic = true;
-  } catch (e) {
-    permState.mic = false;
-  }
-
-  try {
-    const AudioCtx = window.AudioContext || window.webkitAudioContext;
-    if (AudioCtx) {
-      const ctx = new AudioCtx();
-      if (ctx.state === 'suspended') await ctx.resume();
-      permState.audio = true;
-      await ctx.close();
-    } else {
-      permState.audio = true;
-    }
-  } catch (e) {
-    permState.audio = false;
-  }
-
-  if ('Notification' in window) {
-    if (Notification.permission === 'default') {
-      await Notification.requestPermission();
-    }
-    permState.notif = Notification.permission === 'granted';
-  }
-  renderPermStatus();
-}
-
-function applyTranslations() {
-  const t = I18N[currentLang] || I18N.Ukrainian;
-  document.getElementById('welcome-subtitle').textContent = t.subtitle;
-  document.getElementById('nickname-label').textContent = t.nicknameLabel;
-  document.getElementById('btn-install-android').textContent = t.installAndroid;
-  document.getElementById('btn-continue-browser').textContent = t.continueBrowser;
-  document.getElementById('btn-open-guide-welcome').textContent = t.guideBtn;
-  document.getElementById('btn-open-guide-main').textContent = t.guideBtn;
-  document.getElementById('iphone-home-tip').textContent = t.iphoneTip;
-  document.getElementById('btn-check-permissions').textContent = t.checkPerms;
-  document.getElementById('settings-heading').textContent = t.settingsHeading;
-  document.getElementById('lang-select-label').textContent = t.langLabel;
-  document.getElementById('btn-update-app').textContent = t.updateBtn;
-  document.getElementById('group-section-title').textContent = t.groupSection;
-  document.getElementById('btn-close-guide').textContent = t.close;
-  document.getElementById('push-modal-title').textContent = t.pushTitle;
-  document.getElementById('push-modal-text').textContent = t.pushText;
-  document.getElementById('btn-enable-push').textContent = t.enablePush;
-  document.getElementById('btn-close-push').textContent = t.close;
-  document.getElementById('pwa-modal-title').textContent = t.pwaTitle;
-  document.getElementById('pwa-modal-text').textContent = t.pwaText;
-  document.getElementById('btn-close-pwa').textContent = t.close;
-  document.getElementById('guide-modal-title').textContent = t.guideTitle;
-  document.getElementById('guide-modal-body').textContent = t.guideContent;
-  document.getElementById('lang-select').value = currentLang;
-  document.getElementById('active-lang-badge').textContent = `[${currentLang}]`;
-  renderPermStatus();
-}
-
-function enterWorkspace() {
-  const nickInput = document.getElementById('nickname-input');
-  const entered = (nickInput && nickInput.value.trim()) || username || 'User';
-  username = entered;
-  localStorage.setItem('habla_username', username);
-  localStorage.setItem('habla_lang', currentLang);
-
-  document.getElementById('active-user-label').textContent = username;
-  document.getElementById('welcome-screen').style.display = 'none';
-  document.getElementById('main-workspace').style.display = 'block';
-  document.getElementById('habla-bottom-bar').style.display = 'block';
-
-  socket.emit('join', { username, lang: currentLang });
-
-  const params = new URLSearchParams(window.location.search);
-  const inviteGroupId = params.get('group');
-  if (inviteGroupId) {
-    socket.emit('join-group', { groupId: inviteGroupId, username });
-  }
-
-  renderMessagesStack();
-}
-
-window.addEventListener('beforeinstallprompt', (e) => {
-  e.preventDefault();
-  deferredInstallPrompt = e;
+document.getElementById('cancel-create-group-btn').addEventListener('click', () => {
+  document.getElementById('create-group-modal').classList.remove('active');
 });
 
-document.getElementById('btn-install-android').addEventListener('click', async () => {
-  if (deferredInstallPrompt) {
-    deferredInstallPrompt.prompt();
-    await deferredInstallPrompt.userChoice;
-    deferredInstallPrompt = null;
-  } else {
-    document.getElementById('pwa-install-modal').classList.add('active');
-  }
-  await runPermissionsCheck();
-  enterWorkspace();
-});
-
-document.getElementById('btn-continue-browser').addEventListener('click', async () => {
-  await runPermissionsCheck();
-  enterWorkspace();
-  if (!permState.notif) {
-    document.getElementById('push-reminder-modal').classList.add('active');
-  }
-});
-
-document.getElementById('btn-check-permissions').addEventListener('click', runPermissionsCheck);
-document.getElementById('btn-open-guide-welcome').addEventListener('click', () => document.getElementById('guide-modal').classList.add('active'));
-document.getElementById('btn-open-guide-main').addEventListener('click', () => document.getElementById('guide-modal').classList.add('active'));
-document.getElementById('btn-close-guide').addEventListener('click', () => document.getElementById('guide-modal').classList.remove('active'));
-document.getElementById('btn-close-push').addEventListener('click', () => document.getElementById('push-reminder-modal').classList.remove('active'));
-document.getElementById('btn-close-pwa').addEventListener('click', () => document.getElementById('pwa-install-modal').classList.remove('active'));
-
-document.getElementById('btn-enable-push').addEventListener('click', async () => {
-  await runPermissionsCheck();
-  document.getElementById('push-reminder-modal').classList.remove('active');
-});
-
-document.getElementById('btn-toggle-settings').addEventListener('click', () => {
-  const panel = document.getElementById('settings-panel');
-  panel.style.display = panel.style.display === 'none' ? 'block' : 'none';
-});
-
-document.getElementById('lang-select').addEventListener('change', (e) => {
-  currentLang = e.target.value;
-  localStorage.setItem('habla_lang', currentLang);
-  applyTranslations();
-  if (username) {
-    socket.emit('update-language', currentLang);
-    socket.emit('join', { username, lang: currentLang });
-  }
-});
-
-document.getElementById('btn-update-app').addEventListener('click', async () => {
-  setUpdateBlinkState(false);
-  if ('serviceWorker' in navigator) {
-    const regs = await navigator.serviceWorker.getRegistrations();
-    for (const r of regs) {
-      await r.update();
-    }
-  }
-  if ('caches' in window) {
-    const keys = await caches.keys();
-    for (const k of keys) {
-      await caches.delete(k);
-    }
-  }
-  window.location.reload();
-});
-
-document.getElementById('btn-select-direct').addEventListener('click', () => {
-  const val = (document.getElementById('direct-recipient-input').value || '').trim();
-  if (!val) return;
-  selectTarget({ id: val, name: val, isGroup: false });
-});
-
-document.getElementById('btn-create-group').addEventListener('click', () => {
-  const gName = (document.getElementById('group-name-input').value || '').trim();
+document.getElementById('confirm-create-group-btn').addEventListener('click', () => {
+  const gName = (document.getElementById('create-group-name-input').value || '').trim();
   if (!gName || !username) return;
   socket.emit('create-group', { groupName: gName, creator: username });
-  document.getElementById('group-name-input').value = '';
+  document.getElementById('create-group-modal').classList.remove('active');
 });
 
-document.getElementById('habla-action-btn').addEventListener('click', async () => {
-  if (!selectedTarget) {
-    const fallbackRecipient = (document.getElementById('direct-recipient-input').value || '').trim();
-    if (fallbackRecipient) {
-      selectTarget({ id: fallbackRecipient, name: fallbackRecipient, isGroup: false });
-    } else {
-      return;
+function updateStackStyles() {
+  const total = displayedMessages.length;
+  displayedMessages.forEach((card, index) => {
+    const diff = total - 1 - index;
+    card.classList.remove('older-1', 'older-2', 'older-3', 'older-4', 'older-5', 'older-6', 'fade-out');
+    if (diff === 1) card.classList.add('older-1');
+    else if (diff === 2) card.classList.add('older-2');
+    else if (diff === 3) card.classList.add('older-3');
+    else if (diff === 4) card.classList.add('older-4');
+    else if (diff === 5) card.classList.add('older-5');
+    else if (diff === 6) card.classList.add('older-6');
+    else if (diff >= MAX_HISTORY_CARDS) {
+      card.classList.add('fade-out');
+      setTimeout(() => { if (card.parentNode) card.parentNode.removeChild(card); }, 200);
     }
-  }
+  });
+  displayedMessages = displayedMessages.filter((c) => c.parentNode !== null);
+}
 
-  const hablaBtn = document.getElementById('habla-action-btn');
+function appendMessageCard(msg) {
+  const stack = document.getElementById('messages-stack');
+  if (!stack) return;
+  const card = document.createElement('div');
+  card.className = 'message-card';
+  const headerLabel = msg.groupName
+    ? `${escapeHtml(msg.groupName)} · ${escapeHtml(msg.sender || '')}`
+    : escapeHtml(msg.sender || '');
+  card.innerHTML = `
+    <div class="msg-meta"><span>${headerLabel}</span><span>${escapeHtml(msg.senderLang || '')}</span></div>
+    <div class="msg-translated">${escapeHtml(msg.text || '')}</div>
+    <div class="msg-original">${escapeHtml(msg.originalText || '')}</div>
+  `;
+  stack.appendChild(card);
+  displayedMessages.push(card);
+  updateStackStyles();
+  stack.scrollTop = stack.scrollHeight;
+}
+
+function playNotificationSound() {
+  const audio = new Audio('/mixkit-retro-game-notification-212.wav');
+  audio.play().catch(() => {});
+}
+
+function sendTextMessage() {
+  const inp = document.getElementById('test-text-input');
+  const txt = (inp.value || '').trim();
+  if (!txt || !username) return;
+  const target = currentRecipient || contactsList[0] || username;
+
+  socket.emit('text-message', {
+    sender: username,
+    senderLang: interfaceLangSelect.value,
+    recipient: target,
+    isGroup: !!selectedGroupId,
+    text: txt,
+    targetLang: interfaceLangSelect.value
+  });
+  inp.value = '';
+  document.getElementById('test-text-box').classList.remove('active');
+}
+
+document.getElementById('test-text-send-btn').addEventListener('click', sendTextMessage);
+document.getElementById('test-text-input').addEventListener('keypress', (e) => {
+  if (e.key === 'Enter') sendTextMessage();
+});
+
+const hablaBtn = document.getElementById('habla-btn');
+hablaBtn.addEventListener('click', async () => {
+  if (!username) return;
   if (!isRecording) {
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       mediaRecorder = new MediaRecorder(stream);
       audioChunks = [];
-      mediaRecorder.ondataavailable = (e) => {
-        if (e.data.size > 0) audioChunks.push(e.data);
-      };
+      mediaRecorder.ondataavailable = (ev) => audioChunks.push(ev.data);
       mediaRecorder.onstop = () => {
+        stream.getTracks().forEach((t) => t.stop());
         const blob = new Blob(audioChunks, { type: 'audio/webm' });
         const reader = new FileReader();
         reader.onloadend = () => {
+          const target = currentRecipient || contactsList[0] || username;
           socket.emit('voice-message', {
             sender: username,
-            senderLang: currentLang,
-            recipient: selectedTarget.id,
-            isGroup: !!selectedTarget.isGroup,
-            audio: reader.result,
-            targetLang: currentLang
+            senderLang: interfaceLangSelect.value,
+            recipient: target,
+            isGroup: !!selectedGroupId,
+            audio: reader.result
           });
         };
         reader.readAsDataURL(blob);
-        stream.getTracks().forEach((t) => t.stop());
-        socket.emit('speaking-status', {
-          recipient: selectedTarget.id,
-          isGroup: !!selectedTarget.isGroup,
-          isSpeaking: false,
-          speaker: username
-        });
       };
       mediaRecorder.start();
       isRecording = true;
       hablaBtn.classList.add('recording');
-      socket.emit('speaking-status', {
-        recipient: selectedTarget.id,
-        isGroup: !!selectedTarget.isGroup,
-        isSpeaking: true,
-        speaker: username
-      });
-    } catch (e) {
-      permState.mic = false;
-      renderPermStatus();
-    }
+    } catch (e) {}
   } else {
-    if (mediaRecorder && mediaRecorder.state !== 'inactive') {
-      mediaRecorder.stop();
-    }
+    mediaRecorder?.stop();
     isRecording = false;
     hablaBtn.classList.remove('recording');
   }
 });
 
-socket.on('groups-updated', (updatedGroups) => {
-  groupsList = Array.isArray(updatedGroups) ? updatedGroups : [];
-  renderGroupsList();
-});
-
-socket.on('speaking-status', ({ speaker, isSpeaking }) => {
-  const banner = document.getElementById('speaker-indicator');
-  if (!banner) return;
-  const t = I18N[currentLang] || I18N.Ukrainian;
-  if (isSpeaking && speaker && speaker.toLowerCase() !== (username || '').toLowerCase()) {
-    banner.textContent = `🎙️ ${t.speakingPrefix}: ${speaker}`;
-    banner.classList.add('active');
-  } else {
-    banner.classList.remove('active');
+document.getElementById('save-settings-btn').addEventListener('click', () => {
+  const newName = (document.getElementById('settings-username-input').value || '').trim();
+  const newLang = interfaceLangSelect.value;
+  if (newName) {
+    username = newName;
+    localStorage.setItem('habla_username', username);
+  }
+  localStorage.setItem('habla_lang', newLang);
+  updateUserUI();
+  if (username) {
+    socket.emit('join', { username, lang: newLang });
+    socket.emit('update-language', newLang);
   }
 });
 
-function pushIncomingRecord(msg) {
-  loadAndPruneMessages();
-  messagesStore.push({
-    id: msg.id || (Date.now() + '_' + Math.random().toString(36).slice(2, 6)),
-    sender: msg.sender || 'Habla',
-    groupId: msg.groupId || null,
-    groupName: msg.groupName || null,
-    text: msg.text || msg.originalText || '',
-    originalText: msg.originalText || '',
-    isSent: !!msg.isSent,
-    read: !!msg.isSent,
-    timestamp: msg.timestamp || Date.now()
-  });
-  saveMessages();
-  renderMessagesStack();
+document.getElementById('welcome-save-btn').addEventListener('click', () => {
+  const val = (document.getElementById('welcome-username-input').value || '').trim();
+  if (!val) return;
+  username = val;
+  localStorage.setItem('habla_username', username);
+  document.getElementById('welcome-login-modal').classList.remove('active');
+  updateUserUI();
+  socket.emit('join', { username, lang: interfaceLangSelect.value });
+});
+
+function updatePermPills() {
+  document.getElementById('pill-mic')?.classList.toggle('ok', !!permStatus.mic);
+  document.getElementById('pill-audio')?.classList.toggle('ok', !!permStatus.audio);
+  document.getElementById('pill-notif')?.classList.toggle('ok', !!permStatus.notif);
 }
 
-socket.on('incoming-message', (data) => {
-  if (data && data.text) {
-    pushIncomingRecord(data);
+async function checkAllPermissions() {
+  try {
+    const st = await navigator.mediaDevices.getUserMedia({ audio: true });
+    st.getTracks().forEach((tr) => tr.stop());
+    permStatus.mic = true;
+  } catch (e) {
+    permStatus.mic = false;
+  }
+  try {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (AC) {
+      const ctx = new AC();
+      if (ctx.state === 'suspended') await ctx.resume();
+      permStatus.audio = true;
+      await ctx.close();
+    } else {
+      permStatus.audio = true;
+    }
+  } catch (e) {
+    permStatus.audio = false;
+  }
+  if ('Notification' in window) {
+    if (Notification.permission === 'default') await Notification.requestPermission();
+    permStatus.notif = Notification.permission === 'granted';
+  }
+  updatePermPills();
+}
+
+function openGuide() {
+  const g = GUIDE_BY_LANG[interfaceLangSelect.value] || GUIDE_BY_LANG.Ukrainian;
+  document.getElementById('guide-warn-text').textContent = g.warn;
+  document.getElementById('guide-steps-text').textContent = g.body;
+  document.getElementById('guide-screen-modal').classList.add('active');
+}
+
+function closeGuide() {
+  document.getElementById('guide-screen-modal').classList.remove('active');
+}
+
+function finishWelcomeAndEnter() {
+  localStorage.setItem(WELCOME_SEEN_KEY, '1');
+  document.getElementById('welcome-screen-overlay').classList.remove('active');
+  if (!username) {
+    document.getElementById('welcome-login-modal').classList.add('active');
+  }
+}
+
+document.getElementById('ws-install-android-btn').addEventListener('click', async () => {
+  if (deferredPrompt) {
+    deferredPrompt.prompt();
+    await deferredPrompt.userChoice;
+  }
+  await checkAllPermissions();
+  finishWelcomeAndEnter();
+});
+
+document.getElementById('ws-continue-browser-btn').addEventListener('click', async () => {
+  await checkAllPermissions();
+  finishWelcomeAndEnter();
+});
+
+document.getElementById('ws-open-guide-btn').addEventListener('click', openGuide);
+document.getElementById('open-guide-from-settings-btn').addEventListener('click', openGuide);
+document.getElementById('ws-check-perms-btn').addEventListener('click', checkAllPermissions);
+document.getElementById('close-guide-modal-btn').addEventListener('click', closeGuide);
+document.getElementById('guide-understood-btn').addEventListener('click', closeGuide);
+
+document.getElementById('update-app-btn').addEventListener('click', async () => {
+  document.getElementById('update-app-btn').classList.remove('update-btn-blinking');
+  if ('serviceWorker' in navigator) {
+    const regs = await navigator.serviceWorker.getRegistrations();
+    await Promise.all(regs.map((r) => r.unregister()));
+  }
+  if ('caches' in window) {
+    const keys = await caches.keys();
+    await Promise.all(keys.map((k) => caches.delete(k)));
+  }
+  window.location.reload();
+});
+
+window.addEventListener('beforeinstallprompt', (e) => {
+  e.preventDefault();
+  deferredPrompt = e;
+});
+
+socket.on('groups-updated', (list) => {
+  serverGroups = Array.isArray(list) ? list : [];
+  renderGroupsGrid();
+});
+
+socket.on('incoming-message', (msg) => {
+  appendMessageCard(msg);
+  if (!msg.isSent) {
+    playNotificationSound();
+    const key = msg.groupId || msg.sender;
+    if (key && key !== currentRecipient) {
+      unreadCounts[key] = (unreadCounts[key] || 0) + 1;
+      updateBadges();
+      renderContactsGrid();
+      renderGroupsGrid();
+    }
   }
 });
 
 socket.on('sync-offline-messages', (list) => {
-  if (Array.isArray(list)) {
-    list.forEach((m) => {
-      if (m && m.text) pushIncomingRecord(m);
-    });
-  }
+  if (!Array.isArray(list)) return;
+  list.forEach((m) => appendMessageCard(m));
+  if (list.length > 0) playNotificationSound();
 });
 
-function escapeHtml(text) {
-  const map = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' };
-  return String(text || '').replace(/[&<>"']/g, (m) => map[m]);
-}
-
 if ('serviceWorker' in navigator) {
-  window.addEventListener('load', async () => {
-    try {
-      const reg = await navigator.serviceWorker.register('/sw.js');
-      if (reg.waiting) setUpdateBlinkState(true);
-      reg.addEventListener('updatefound', () => {
-        const nw = reg.installing;
-        if (nw) {
-          nw.addEventListener('statechange', () => {
-            if (nw.state === 'installed' && navigator.serviceWorker.controller) {
-              setUpdateBlinkState(true);
-            }
-          });
+  navigator.serviceWorker.register('/sw.js').then((reg) => {
+    if (reg.waiting) document.getElementById('update-app-btn')?.classList.add('update-btn-blinking');
+    reg.addEventListener('updatefound', () => {
+      const nw = reg.installing;
+      nw?.addEventListener('statechange', () => {
+        if (nw.state === 'installed' && navigator.serviceWorker.controller) {
+          document.getElementById('update-app-btn')?.classList.add('update-btn-blinking');
         }
       });
-    } catch (e) {}
-  });
+    });
+  }).catch(() => {});
 }
 
-if (username) {
-  document.getElementById('nickname-input').value = username;
+const lastCleanup = parseInt(localStorage.getItem('habla_3d_cleanup_ts') || '0', 10);
+if (!lastCleanup || (Date.now() - lastCleanup) > THREE_DAYS_MS) {
+  localStorage.setItem('habla_3d_cleanup_ts', String(Date.now()));
 }
-applyTranslations();
+
+updateUserUI();
+updatePermPills();
+renderContactsGrid();
+renderGroupsGrid();
+
+const urlParams = new URLSearchParams(window.location.search);
+const invitedGroup = urlParams.get('group');
+
+if (username) {
+  socket.emit('join', { username, lang: interfaceLangSelect.value });
+  if (invitedGroup) {
+    socket.emit('join-group', { groupId: invitedGroup, username, lang: interfaceLangSelect.value });
+  }
+} else if (!localStorage.getItem(WELCOME_SEEN_KEY)) {
+  document.getElementById('welcome-screen-overlay').classList.add('active');
+} else {
+  document.getElementById('welcome-login-modal').classList.add('active');
+}
 </script>
 </body>
 </html>

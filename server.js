@@ -19,8 +19,8 @@ app.use(express.static(path.join(__dirname)));
 
 const PUSH_STATE_FILE = path.join(__dirname, 'push-state.json');
 const OFFLINE_MSGS_FILE = path.join(__dirname, 'offline-messages.json');
-const USER_LANGS_FILE = path.join(__dirname, 'user-languages.json');
 const GROUPS_FILE = path.join(__dirname, 'groups-state.json');
+const USER_LANGS_FILE = path.join(__dirname, 'user-languages.json');
 
 let pushState = {
   vapidKeys: null,
@@ -58,17 +58,17 @@ if (fs.existsSync(OFFLINE_MSGS_FILE)) {
   } catch (e) {}
 }
 
-let userLanguages = {};
-if (fs.existsSync(USER_LANGS_FILE)) {
-  try {
-    userLanguages = JSON.parse(fs.readFileSync(USER_LANGS_FILE, 'utf8'));
-  } catch (e) {}
-}
-
 let groupsState = {};
 if (fs.existsSync(GROUPS_FILE)) {
   try {
     groupsState = JSON.parse(fs.readFileSync(GROUPS_FILE, 'utf8'));
+  } catch (e) {}
+}
+
+let userLanguages = {};
+if (fs.existsSync(USER_LANGS_FILE)) {
+  try {
+    userLanguages = JSON.parse(fs.readFileSync(USER_LANGS_FILE, 'utf8'));
   } catch (e) {}
 }
 
@@ -84,24 +84,24 @@ function savePushState() {
   } catch (e) {}
 }
 
-function saveUserLanguages() {
-  try {
-    fs.writeFileSync(USER_LANGS_FILE, JSON.stringify(userLanguages, null, 2));
-  } catch (e) {}
-}
-
 function saveGroupsState() {
   try {
     fs.writeFileSync(GROUPS_FILE, JSON.stringify(groupsState, null, 2));
   } catch (e) {}
 }
 
-function setUserLanguageSafe(username, lang) {
-  if (!username || !lang || lang === 'Russian') return;
-  const cleanKey = username.toLowerCase().trim();
-  if (!cleanKey) return;
-  if (userLanguages[cleanKey] !== lang) {
-    userLanguages[cleanKey] = lang;
+function saveUserLanguages() {
+  try {
+    fs.writeFileSync(USER_LANGS_FILE, JSON.stringify(userLanguages, null, 2));
+  } catch (e) {}
+}
+
+function setLangSafe(uname, lang) {
+  if (!uname || !lang || lang === 'Russian') return;
+  const key = uname.toLowerCase().trim();
+  if (!key) return;
+  if (userLanguages[key] !== lang) {
+    userLanguages[key] = lang;
     saveUserLanguages();
   }
 }
@@ -120,19 +120,12 @@ const FALLBACK_MODELS = [
 ];
 
 async function polishAndTranslate(rawText, targetLang, nativeLang = 'Ukrainian') {
-  if (!rawText) {
-    return { polishedOriginal: '', translatedText: '' };
-  }
-  if (!GROQ_API_KEY) {
+  if (!GROQ_API_KEY || !rawText) {
     return { polishedOriginal: rawText, translatedText: rawText };
   }
 
   const safeNativeLang = (nativeLang === 'Russian') ? 'Ukrainian' : (nativeLang || 'Ukrainian');
-  const safeTargetLang = (targetLang === 'Russian') ? 'Ukrainian' : (targetLang || 'English');
-
-  if (safeNativeLang.toLowerCase() === safeTargetLang.toLowerCase()) {
-    return { polishedOriginal: rawText, translatedText: rawText };
-  }
+  const safeTargetLang = (targetLang === 'Russian') ? 'Ukrainian' : (targetLang || 'Ukrainian');
 
   let modelsToTry = [...FALLBACK_MODELS];
 
@@ -167,15 +160,14 @@ async function polishAndTranslate(rawText, targetLang, nativeLang = 'Ukrainian')
               role: 'system',
               content: `You are an expert bilingual interpreter and native-speaker editor.
 The speaker's interface/native language is ${safeNativeLang}, and the listener's target language is ${safeTargetLang}.
-The input comes from voice-to-text or text input and may contain speech recognition errors, phonetic distortions, mixed words, or a heavy foreign accent.
+The input comes from voice-to-text transcription and may contain speech recognition errors, phonetic distortions, mixed words, or a heavy foreign accent.
 
 CRITICAL STRICT RULES:
 1. RUSSIAN IS STRICTLY BANNED: Never output a single Russian word, Russian spelling, or Russian letter (like ы, э, ъ, ё) in either "polishedOriginal" or "translatedText".
 2. RESPECT SPEAKER'S NATIVE LANGUAGE (${safeNativeLang}):
-   - Speech-to-text often mishears Ukrainian speech as Russian or produces phonetic distortions.
-   - Whenever the input is in ${safeNativeLang}, contains Russian words, surzhyk, or misheard Cyrillic, restore the speaker's true intended meaning into pure, fluent ${safeNativeLang}.
+   - Restore speaker's true intended meaning into pure, fluent ${safeNativeLang}.
 3. TRANSLATION ("translatedText"):
-   - Translate the clean intended meaning into natural, idiomatic ${safeTargetLang}.
+   - Translate cleanly and naturally into ${safeTargetLang}.
 
 Return ONLY valid JSON with exact keys:
 {"polishedOriginal": "...", "translatedText": "..."}`
@@ -235,6 +227,14 @@ async function transcribeAudio(base64Audio) {
 
 let activeSockets = {};
 let userCustomizations = {};
+const deliveryQueues = new Map();
+
+function enqueueTask(queueKey, fn) {
+  const prev = deliveryQueues.get(queueKey) || Promise.resolve();
+  const next = prev.then(fn).catch(() => {});
+  deliveryQueues.set(queueKey, next);
+  return next;
+}
 
 function deliverPendingMessages(socket, username) {
   const cleanUser = username.toLowerCase().trim();
@@ -245,32 +245,23 @@ function deliverPendingMessages(socket, username) {
   }
 }
 
-function getUserGroups(username) {
-  const cleanUser = (username || '').toLowerCase().trim();
-  if (!cleanUser) return [];
+function getGroupsForUser(uname) {
+  const clean = (uname || '').toLowerCase().trim();
+  if (!clean) return [];
   return Object.values(groupsState).filter(
-    (g) => Array.isArray(g.members) && g.members.some((m) => m.toLowerCase() === cleanUser)
+    (g) => Array.isArray(g.members) && g.members.some((m) => m.toLowerCase() === clean)
   );
 }
 
-function emitGroupsToUser(username) {
-  const cleanUser = (username || '').toLowerCase().trim();
-  if (!cleanUser) return;
-  const userGroups = getUserGroups(cleanUser);
-  Object.entries(activeSockets).forEach(([sockId, uname]) => {
-    if (uname && uname.toLowerCase().trim() === cleanUser) {
-      io.to(sockId).emit('groups-updated', userGroups);
+function sendGroupsUpdate(uname) {
+  const clean = (uname || '').toLowerCase().trim();
+  if (!clean) return;
+  const userGroups = getGroupsForUser(clean);
+  Object.entries(activeSockets).forEach(([sid, sockUser]) => {
+    if (sockUser && sockUser.toLowerCase().trim() === clean) {
+      io.to(sid).emit('groups-updated', userGroups);
     }
   });
-}
-
-// Server-side sequential message queue per recipient/room
-const deliveryQueues = new Map();
-function enqueueDelivery(queueKey, taskFn) {
-  const prev = deliveryQueues.get(queueKey) || Promise.resolve();
-  const next = prev.then(taskFn).catch(() => {});
-  deliveryQueues.set(queueKey, next);
-  return next;
 }
 
 io.on('connection', (socket) => {
@@ -283,13 +274,13 @@ io.on('connection', (socket) => {
     const cleanKey = currentUsername.toLowerCase();
 
     if (lang && lang !== 'Russian') {
-      setUserLanguageSafe(currentUsername, lang);
+      setLangSafe(currentUsername, lang);
     } else if (!userLanguages[cleanKey]) {
-      setUserLanguageSafe(currentUsername, 'Ukrainian');
+      setLangSafe(currentUsername, 'Ukrainian');
     }
 
     socket.emit('sync-customizations', userCustomizations);
-    socket.emit('groups-updated', getUserGroups(currentUsername));
+    socket.emit('groups-updated', getGroupsForUser(currentUsername));
     deliverPendingMessages(socket, currentUsername);
     broadcastUsers();
   });
@@ -300,7 +291,7 @@ io.on('connection', (socket) => {
 
   socket.on('update-language', (lang) => {
     if (currentUsername && lang && lang !== 'Russian') {
-      setUserLanguageSafe(currentUsername, lang);
+      setLangSafe(currentUsername, lang);
     }
   });
 
@@ -322,79 +313,56 @@ io.on('connection', (socket) => {
   });
 
   socket.on('create-group', ({ groupName, creator }) => {
-    const cleanName = (groupName || '').trim();
-    const creatorName = (creator || currentUsername || '').trim();
-    if (!cleanName || !creatorName) return;
+    const cleanGroupName = (groupName || '').trim();
+    const cleanCreator = (creator || currentUsername || '').trim();
+    if (!cleanGroupName || !cleanCreator) return;
 
-    const groupId = 'grp_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 6);
+    const groupId = 'grp_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 5);
     groupsState[groupId] = {
       id: groupId,
-      name: cleanName,
-      creator: creatorName,
-      members: [creatorName],
-      createdAt: Date.now()
+      name: cleanGroupName,
+      creator: cleanCreator,
+      members: [cleanCreator],
+      langs: [userLanguages[cleanCreator.toLowerCase()] || 'Ukrainian']
     };
     saveGroupsState();
-    emitGroupsToUser(creatorName);
+    sendGroupsUpdate(cleanCreator);
   });
 
-  socket.on('join-group', ({ groupId, username: memberName }) => {
+  socket.on('join-group', ({ groupId, username: memberName, lang }) => {
     const cleanMember = (memberName || currentUsername || '').trim();
     const grp = groupsState[groupId];
     if (!grp || !cleanMember) return;
+    if (lang && lang !== 'Russian') {
+      setLangSafe(cleanMember, lang);
+    }
     if (!grp.members.some((m) => m.toLowerCase() === cleanMember.toLowerCase())) {
       grp.members.push(cleanMember);
-      saveGroupsState();
     }
-    grp.members.forEach((m) => emitGroupsToUser(m));
+    const memberLang = userLanguages[cleanMember.toLowerCase()] || 'Ukrainian';
+    if (!Array.isArray(grp.langs)) grp.langs = [];
+    if (!grp.langs.includes(memberLang)) grp.langs.push(memberLang);
+    saveGroupsState();
+    grp.members.forEach((m) => sendGroupsUpdate(m));
   });
 
-  socket.on('speaking-status', ({ recipient, isGroup, isSpeaking, speaker }) => {
-    const speakerName = (speaker || currentUsername || '').trim();
-    if (!speakerName || !recipient) return;
-
-    if (isGroup && groupsState[recipient]) {
-      const grp = groupsState[recipient];
-      grp.members.forEach((member) => {
-        Object.entries(activeSockets).forEach(([sockId, uname]) => {
-          if (uname && uname.toLowerCase() === member.toLowerCase()) {
-            io.to(sockId).emit('speaking-status', {
-              groupId: grp.id,
-              speaker: speakerName,
-              isSpeaking: !!isSpeaking
-            });
-          }
-        });
-      });
-    } else {
-      const cleanRecipient = recipient.toLowerCase().trim();
-      Object.entries(activeSockets).forEach(([sockId, uname]) => {
-        if (uname && uname.toLowerCase() === cleanRecipient) {
-          io.to(sockId).emit('speaking-status', {
-            speaker: speakerName,
-            isSpeaking: !!isSpeaking
-          });
-        }
-      });
-    }
-  });
-
-  async function deliverToSingleRecipient(recipientName, senderName, senderLang, rawInputText, groupMeta = null) {
+  async function deliverDirect(recipientName, senderName, senderLang, rawInputText, groupMeta = null) {
     const cleanRecipient = (recipientName || '').toLowerCase().trim();
     if (!cleanRecipient) return null;
 
-    let recipientLang = userLanguages[cleanRecipient];
-    if (!recipientLang) {
-      recipientLang = (senderLang === 'Ukrainian') ? 'English' : 'Ukrainian';
-    }
+    const recipientSocketIds = Object.keys(activeSockets).filter(
+      id => activeSockets[id] && activeSockets[id].toLowerCase().trim() === cleanRecipient
+    );
+
+    const foundKey = Object.keys(userLanguages).find(k => k.toLowerCase() === cleanRecipient);
+    const recipientLang = foundKey ? userLanguages[foundKey] : ((senderLang === 'Ukrainian') ? 'English' : 'Ukrainian');
 
     const { polishedOriginal, translatedText } = await polishAndTranslate(rawInputText, recipientLang, senderLang);
 
-    const payload = {
+    const messagePayload = {
       id: Date.now() + '_' + Math.random().toString(36).slice(2, 7),
       sender: senderName,
-      senderLang,
-      targetLang: recipientLang,
+      senderLang: senderLang,
       recipient: recipientName,
       groupId: groupMeta ? groupMeta.id : null,
       groupName: groupMeta ? groupMeta.name : null,
@@ -403,25 +371,19 @@ io.on('connection', (socket) => {
       timestamp: Date.now()
     };
 
-    const recipientSocketIds = Object.keys(activeSockets).filter(
-      id => activeSockets[id] && activeSockets[id].toLowerCase().trim() === cleanRecipient
-    );
-
     if (recipientSocketIds.length > 0) {
-      recipientSocketIds.forEach((sockId) => {
-        io.to(sockId).emit('incoming-message', payload);
-      });
+      recipientSocketIds.forEach((sid) => io.to(sid).emit('incoming-message', messagePayload));
     } else {
       if (!offlineMessages[cleanRecipient]) {
         offlineMessages[cleanRecipient] = [];
       }
-      offlineMessages[cleanRecipient].push(payload);
+      offlineMessages[cleanRecipient].push(messagePayload);
       saveOfflineMessages();
     }
 
     if (pushState.subscriptions[cleanRecipient]) {
       const unreadTotal = (offlineMessages[cleanRecipient]?.length) || 1;
-      const pushTitle = groupMeta ? `${groupMeta.name} · ${senderName}` : senderName;
+      const pushTitle = groupMeta ? `${groupMeta.name} (${senderName})` : senderName;
       const pushPayload = JSON.stringify({
         title: pushTitle,
         body: translatedText,
@@ -433,7 +395,7 @@ io.on('connection', (socket) => {
       webpush.sendNotification(pushState.subscriptions[cleanRecipient], pushPayload).catch(() => {});
     }
 
-    return payload;
+    return messagePayload;
   }
 
   async function handleOutgoingMessage(data, rawInputText, socketEmitter) {
@@ -441,7 +403,7 @@ io.on('connection', (socket) => {
     const cleanSenderKey = senderName.toLowerCase();
 
     if (data.senderLang && data.senderLang !== 'Russian') {
-      setUserLanguageSafe(senderName, data.senderLang);
+      setLangSafe(senderName, data.senderLang);
     }
 
     const senderLang = userLanguages[cleanSenderKey] ||
@@ -449,27 +411,17 @@ io.on('connection', (socket) => {
 
     if (data.isGroup && data.recipient && groupsState[data.recipient]) {
       const grp = groupsState[data.recipient];
-      const queueKey = `group_${grp.id}`;
-      await enqueueDelivery(queueKey, async () => {
+      await enqueueTask(`grp_${grp.id}`, async () => {
         const recipients = grp.members.filter((m) => m.toLowerCase() !== cleanSenderKey);
-        let firstSentPayload = null;
+        let firstSent = null;
         for (const member of recipients) {
-          const delivered = await deliverToSingleRecipient(
-            member,
-            senderName,
-            senderLang,
-            rawInputText,
-            { id: grp.id, name: grp.name }
-          );
-          if (!firstSentPayload && delivered) {
-            firstSentPayload = delivered;
-          }
+          const delivered = await deliverDirect(member, senderName, senderLang, rawInputText, { id: grp.id, name: grp.name });
+          if (!firstSent && delivered) firstSent = delivered;
         }
-        const echoPayload = firstSentPayload || {
+        const echoPayload = firstSent || {
           id: Date.now() + '_' + Math.random().toString(36).slice(2, 7),
           sender: senderName,
           senderLang,
-          targetLang: senderLang,
           recipient: grp.id,
           groupId: grp.id,
           groupName: grp.name,
@@ -486,9 +438,8 @@ io.on('connection', (socket) => {
     }
 
     const cleanRecipient = (data.recipient || '').toLowerCase().trim();
-    const queueKey = `dm_${cleanRecipient}`;
-    await enqueueDelivery(queueKey, async () => {
-      const delivered = await deliverToSingleRecipient(data.recipient, senderName, senderLang, rawInputText, null);
+    await enqueueTask(`dm_${cleanRecipient}`, async () => {
+      const delivered = await deliverDirect(data.recipient, senderName, senderLang, rawInputText, null);
       if (delivered) {
         socketEmitter.emit('incoming-message', {
           ...delivered,
